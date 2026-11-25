@@ -1,0 +1,33 @@
+# Gradle & Kotlin
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+
+# Android & iOS secrets
+google-services.json
+GoogleService-Info.plist
+*.keystore
+*.jks
+iosApp/Pods/
+iosApp/iosApp.xcodeproj/xcuserdata/
+iosApp/iosApp.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcarchive
+DerivedData/
+
+# Python / Backend
+backend/.venv/
+backend/__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+backend/.env
+firebase-service-account.json
+
+# OS
+.DS_Store

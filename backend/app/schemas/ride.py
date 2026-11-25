@@ -1,0 +1,142 @@
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models.enums import (
+    Gender,
+    GenderPreference,
+    JoinMode,
+    ParticipantRole,
+    ParticipantStatus,
+    RideStatus,
+    ScheduleMode,
+)
+
+
+class GeoPointSchema(BaseModel):
+    lat: float = Field(ge=-90.0, le=90.0)
+    lng: float = Field(ge=-180.0, le=180.0)
+
+
+class PlaceInputSchema(BaseModel):
+    place_id: str = Field(min_length=1, max_length=255)
+    address: str = Field(min_length=1, max_length=512)
+    lat: float = Field(ge=-90.0, le=90.0)
+    lng: float = Field(ge=-180.0, le=180.0)
+    state_code: str | None = Field(default=None, max_length=64)
+    country: str | None = Field(default=None, max_length=64)
+
+
+class BoardingPointResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    sequence_order: int
+    place_id: str
+    address: str
+    lat: float
+    lng: float
+    route_progress_ratio: float
+
+
+class GenderBreakdownSchema(BaseModel):
+    male: int
+    female: int
+    non_binary: int
+    other: int
+
+    @property
+    def total(self) -> int:
+        return self.male + self.female + self.non_binary + self.other
+
+
+class CreateRideRequest(BaseModel):
+    title: str = Field(min_length=3, max_length=160)
+    start: PlaceInputSchema
+    destination: PlaceInputSchema
+    boarding_points: list[PlaceInputSchema] = Field(default_factory=list, max_length=8)
+    scheduled_at: datetime
+    schedule_mode: ScheduleMode = ScheduleMode.FIXED
+    max_riders: int = Field(ge=2, le=100)
+    gender_preference: GenderPreference
+    join_mode: JoinMode = JoinMode.INSTANT
+    custom_estimated_duration_sec: int | None = Field(default=None, ge=300, le=604800)
+
+
+class JoinRideRequest(BaseModel):
+    boarding_point_id: uuid.UUID | None = None
+
+
+class JoinByInviteRequest(BaseModel):
+    invite_code: str = Field(min_length=4, max_length=64)
+    boarding_point_id: uuid.UUID | None = None
+
+
+class LiveLocationUpdateRequest(BaseModel):
+    lat: float = Field(ge=-90.0, le=90.0)
+    lng: float = Field(ge=-180.0, le=180.0)
+    heading: float | None = Field(default=None, ge=0.0, le=360.0)
+    speed_mps: float | None = Field(default=None, ge=0.0, le=120.0)
+
+
+class RiderLiveLocationResponse(BaseModel):
+    user_id: uuid.UUID
+    full_name: str
+    role: ParticipantRole
+    lat: float
+    lng: float
+    heading: float | None = None
+    speed_mps: float | None = None
+    updated_at: datetime
+
+
+class RideParticipantResponse(BaseModel):
+    user_id: uuid.UUID
+    full_name: str
+    gender: Gender
+    role: ParticipantRole
+    status: ParticipantStatus
+    boarding_point_id: uuid.UUID | None
+
+
+class RideSummaryResponse(BaseModel):
+    id: uuid.UUID
+    host_id: uuid.UUID
+    host_name: str
+    invite_code: str
+    title: str
+    start_address: str
+    start_lat: float
+    start_lng: float
+    dest_address: str
+    dest_lat: float
+    dest_lng: float
+    start_state_code: str | None
+    dest_state_code: str | None
+    encoded_polyline: str
+    distance_meters: int
+    google_duration_sec: int
+    estimated_duration_sec: int
+    is_custom_duration: bool
+    scheduled_at: datetime
+    expires_at: datetime
+    max_riders: int
+    current_riders_count: int
+    gender_breakdown: GenderBreakdownSchema
+    gender_preference: GenderPreference
+    join_mode: JoinMode
+    status: RideStatus
+    boarding_points: list[BoardingPointResponse]
+    viewer_participation_status: ParticipantStatus | None = None
+    is_viewer_host: bool = False
+    is_favorited: bool = False
+
+
+class RideDetailResponse(RideSummaryResponse):
+    participants: list[RideParticipantResponse]
+
+
+class FavoriteToggleResponse(BaseModel):
+    ride_id: uuid.UUID
+    is_favorited: bool
