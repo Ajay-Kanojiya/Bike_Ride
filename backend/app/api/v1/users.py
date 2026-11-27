@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import and_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_kyc_policy, get_or_create_current_user
@@ -52,14 +53,44 @@ async def update_my_profile(
     session: AsyncSession = Depends(get_db_session),
     kyc_policy: KycGatePolicy = Depends(get_kyc_policy),
 ) -> UserProfileResponse:
-    user.phone_number = payload.phone_number.strip()
+    normalized_phone = payload.phone_number.strip()
+    normalized_email = (payload.email.strip() or None) if payload.email is not None else user.email
+
+    existing_phone_user = await session.scalar(
+        select(User.id).where(and_(User.phone_number == normalized_phone, User.id != user.id))
+    )
+    if existing_phone_user is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This phone number is already linked to another rider account.",
+        )
+
+    if normalized_email is not None:
+        existing_email_user = await session.scalar(
+            select(User.id).where(and_(User.email == normalized_email, User.id != user.id))
+        )
+        if existing_email_user is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This email address is already linked to another rider account.",
+            )
+
+    user.phone_number = normalized_phone
     if payload.email is not None:
-        user.email = payload.email.strip() or None
+        user.email = normalized_email
     user.full_name = payload.full_name.strip()
     user.age = payload.age
     user.gender = payload.gender
 
-    await session.commit()
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Phone number or email is already in use by another rider account.",
+        ) from exc
+
     await session.refresh(user, attribute_names=["bikes"])
     return _serialize_profile(user, kyc_policy)
 

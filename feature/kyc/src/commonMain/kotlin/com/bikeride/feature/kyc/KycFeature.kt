@@ -1,23 +1,19 @@
 package com.bikeride.feature.kyc
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +24,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.bikeride.core.common.AppResult
 import com.bikeride.core.common.MviViewModel
+import com.bikeride.core.designsystem.BikeRideTopBar
+import com.bikeride.core.designsystem.CenteredResponsiveColumn
+import com.bikeride.core.designsystem.ModernInputShape
+import com.bikeride.core.designsystem.PrimaryCtaButton
+import com.bikeride.core.designsystem.ResponsiveScreenContainer
+import com.bikeride.core.designsystem.SectionCard
+import com.bikeride.core.designsystem.StatusBanner
 import com.bikeride.core.model.KycStatus
 import com.bikeride.core.network.BikeRideApi
 import kotlinx.coroutines.launch
@@ -111,7 +114,6 @@ class KycViewModel(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KycVerificationRoute(
     onBack: () -> Unit,
@@ -124,43 +126,57 @@ fun KycVerificationRoute(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Rider KYC Verification") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            BikeRideTopBar(
+                title = "Rider KYC Verification",
+                subtitle = "Verified riders keep group rides safe",
+                onBack = onBack,
             )
-        }
+        },
     ) { padding ->
-        Column(
+        ResponsiveScreenContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                text = "Verify your Government ID (Driver's License) to host or join group bike rides.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            OutlinedTextField(
-                value = state.documentReference,
-                onValueChange = { viewModel.onIntent(KycIntent.DocumentRefChanged(it)) },
-                label = { Text("Driver's License / Govt ID Number") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { viewModel.onIntent(KycIntent.Submit) },
-                enabled = !state.isSubmitting,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
+                .padding(padding),
+        ) { layout ->
+            CenteredResponsiveColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding(),
+                maxContentWidth = 600.dp,
+                horizontalPadding = layout.horizontalPadding,
+                verticalSpacing = 16.dp,
             ) {
-                Text("Submit for Verification")
+                SectionCard(
+                    title = "Government ID Verification",
+                    subtitle = "Driver's License or National ID",
+                    icon = Icons.Default.VerifiedUser,
+                ) {
+                    Text(
+                        text = "Verify your Government ID (Driver's License) to host or join group bike rides.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = state.documentReference,
+                        onValueChange = { viewModel.onIntent(KycIntent.DocumentRefChanged(it)) },
+                        label = { Text("Driver's License / Govt ID Number") },
+                        leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null) },
+                        shape = ModernInputShape,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                state.errorMessage?.let { StatusBanner(message = it, isError = true) }
+
+                PrimaryCtaButton(
+                    text = "Submit for Verification",
+                    onClick = { viewModel.onIntent(KycIntent.Submit) },
+                    isLoading = state.isSubmitting,
+                )
             }
         }
     }

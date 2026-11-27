@@ -24,7 +24,8 @@ class Settings(BaseSettings):
     firebase_credentials_path: str = ""
     dev_auth_bypass: bool = True
 
-    # Google Maps Platform
+    # Maps provider: "osm" (free OpenStreetMap: Photon + Nominatim + OSRM) or "google"
+    maps_provider: str = "osm"
     google_maps_api_key: str = ""
     maps_cache_ttl_seconds: int = 900
 

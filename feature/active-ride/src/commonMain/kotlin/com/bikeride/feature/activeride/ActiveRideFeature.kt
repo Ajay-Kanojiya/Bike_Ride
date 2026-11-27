@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import com.bikeride.core.designsystem.BikeRideTopBar
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -315,24 +318,13 @@ fun ActiveRideRoute(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (!isNavigating) {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(summary?.title ?: "Live Group Ride")
-                            Text(
-                                text = "${state.liveRiders.size} rider(s) live · ${summary?.status?.name ?: ""}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    },
+                BikeRideTopBar(
+                    title = summary?.title ?: "Live Group Ride",
+                    subtitle = "${state.liveRiders.size} rider(s) live · ${summary?.status?.name ?: ""}",
+                    onBack = onBack,
                     actions = {
                         if (summary != null) {
                             IconButton(onClick = { viewModel.onIntent(ActiveRideIntent.OpenInviteDialog) }) {
@@ -342,7 +334,7 @@ fun ActiveRideRoute(
                     },
                 )
             }
-        }
+        },
     ) { padding ->
         if (state.isLoading || summary == null) {
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
@@ -503,13 +495,23 @@ fun ActiveRideRoute(
             }
 
             // Bottom Pack Telemetry Tray (First-letter badge + Speed + Ahead / Behind relative to you)
-            Surface(shadowElevation = 8.dp) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+            Surface(
+                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 760.dp)
+                            .navigationBarsPadding()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                     val myDistToDest = state.myLocation?.let {
                         haversineMeters(it.lat, it.lng, summary.destLat, summary.destLng)
                     }
@@ -593,7 +595,8 @@ fun ActiveRideRoute(
                     ) {
                         OutlinedButton(
                             onClick = { viewModel.onIntent(ActiveRideIntent.ToggleSharing) },
-                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(48.dp),
                         ) {
                             Text(if (state.isSharingLocation) "Pause GPS" else "Resume GPS")
                         }
@@ -601,22 +604,26 @@ fun ActiveRideRoute(
                             if (summary.status == RideStatus.SCHEDULED) {
                                 Button(
                                     onClick = { viewModel.onIntent(ActiveRideIntent.HostStartRide) },
-                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f).height(48.dp),
                                 ) { Text("Start Group Ride") }
                             } else if (summary.status == RideStatus.IN_PROGRESS) {
                                 Button(
                                     onClick = { viewModel.onIntent(ActiveRideIntent.HostCompleteRide) },
-                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f).height(48.dp),
                                 ) { Text("End Ride") }
                             }
                         } else {
                             Button(
                                 onClick = { viewModel.onIntent(ActiveRideIntent.OpenInviteDialog) },
-                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f).height(48.dp),
                             ) { Text("Invite QR") }
                         }
                     }
                     Spacer(Modifier.height(2.dp))
+                }
                 }
             }
         }

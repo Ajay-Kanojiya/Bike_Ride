@@ -40,6 +40,10 @@ class MapsProxyService:
         self._settings = settings
         self._cache: dict[str, _CacheEntry] = {}
 
+    @property
+    def _use_google(self) -> bool:
+        return self._settings.maps_provider.lower() == "google" and bool(self._settings.google_maps_api_key)
+
     def _get_cached(self, key: str):
         entry = self._cache.get(key)
         if entry and entry.expires_at > time.monotonic():
@@ -81,10 +85,14 @@ class MapsProxyService:
         if cached is not None:
             return cached
 
-        if not self._settings.google_maps_api_key:
+        if not self._use_google:
             predictions = await self._autocomplete_via_photon(
                 normalized, bias_lat, bias_lng, state_key, country_key
             )
+            if not predictions:
+                predictions = await self._autocomplete_via_nominatim(
+                    normalized, state_key, country_key
+                )
             self._set_cached(cache_key, predictions)
             return predictions
 
@@ -290,6 +298,64 @@ class MapsProxyService:
             predictions = self._rank_by_state_then_country(predictions, state_key, country_key)
         return predictions[:6]
 
+    async def _autocomplete_via_nominatim(
+        self,
+        query: str,
+        state_key: str = "",
+        country_key: str = "",
+    ) -> list[PlacePredictionSchema]:
+        """Secondary free OpenStreetMap Nominatim search fallback if Photon is unavailable."""
+        try:
+            async with httpx.AsyncClient(
+                timeout=8.0,
+                headers={"User-Agent": "BikeRideApp/0.1 (com.bikeride.app)"},
+            ) as client:
+                resp = await client.get(
+                    "https://nominatim.openstreetmap.org/search",
+                    params={
+                        "q": query,
+                        "format": "jsonv2",
+                        "addressdetails": 1,
+                        "limit": 8,
+                        "accept-language": "en",
+                    },
+                )
+                resp.raise_for_status()
+                items = resp.json()
+        except Exception as exc:
+            logger.warning("Nominatim autocomplete failed: %s", exc)
+            return []
+
+        predictions: list[PlacePredictionSchema] = []
+        for idx, item in enumerate(items):
+            addr = item.get("address") or {}
+            name = item.get("name") or addr.get("road") or addr.get("city") or query
+            secondary_parts = [
+                p
+                for p in (
+                    addr.get("city") or addr.get("town") or addr.get("village"),
+                    addr.get("state"),
+                    addr.get("country"),
+                )
+                if p and p != name
+            ]
+            secondary = ", ".join(dict.fromkeys(secondary_parts))
+            full_address = item.get("display_name") or f"{name}, {secondary}".strip(", ")
+            predictions.append(
+                PlacePredictionSchema(
+                    place_id=f"nom_{item.get('place_id', idx)}",
+                    primary_text=str(name),
+                    secondary_text=secondary,
+                    full_address=str(full_address)[:500],
+                    lat=float(item["lat"]),
+                    lng=float(item["lon"]),
+                    state_code=addr.get("state"),
+                )
+            )
+        if state_key or country_key:
+            predictions = self._rank_by_state_then_country(predictions, state_key, country_key)
+        return predictions[:6]
+
     async def reverse_geocode(self, lat: float, lng: float) -> PlaceInputSchema:
         """Resolve a tapped map coordinate into a human-readable address & state code."""
         cache_key = f"rev:{round(lat, 4)}:{round(lng, 4)}"
@@ -297,7 +363,7 @@ class MapsProxyService:
         if cached is not None:
             return cached
 
-        if self._settings.google_maps_api_key:
+        if self._use_google:
             try:
                 async with httpx.AsyncClient(timeout=8.0) as client:
                     resp = await client.get(
@@ -378,7 +444,7 @@ class MapsProxyService:
         if cached is not None:
             return cached
 
-        if not self._settings.google_maps_api_key:
+        if not self._use_google:
             return None
 
         headers = {
@@ -477,7 +543,7 @@ class MapsProxyService:
         if cached is not None:
             return cached
 
-        if self._settings.google_maps_api_key:
+        if self._use_google:
             try:
                 result = await self._compute_via_google_routes(start, destination, boarding_points)
                 self._set_cached(cache_key, result)

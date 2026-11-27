@@ -1,31 +1,34 @@
 package com.bikeride.feature.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +36,10 @@ import androidx.lifecycle.viewModelScope
 import com.bikeride.core.auth.AuthService
 import com.bikeride.core.common.AppResult
 import com.bikeride.core.common.MviViewModel
+import com.bikeride.core.designsystem.BikeRideTopBar
+import com.bikeride.core.designsystem.PrimaryCtaButton
+import com.bikeride.core.designsystem.ResponsiveScreenContainer
+import com.bikeride.core.designsystem.SectionCard
 import com.bikeride.core.model.KycAccessStatus
 import com.bikeride.core.model.RideNotification
 import com.bikeride.core.network.BikeRideApi
@@ -85,7 +92,6 @@ class SettingsViewModel(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
@@ -99,72 +105,118 @@ fun SettingsRoute(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Settings & Alerts") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            BikeRideTopBar(
+                title = "Settings & Alerts",
+                subtitle = "Verification & ride activity",
+                onBack = onBack,
             )
-        }
+        },
     ) { padding ->
-        LazyColumn(
+        ResponsiveScreenContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("KYC Verification", style = MaterialTheme.typography.titleMedium)
-                        val kycText = when {
-                            state.kycStatus == null -> "Checking..."
-                            !state.kycStatus!!.kycRequired -> "Bypassed for MVP (${state.kycStatus!!.kycStatus.name})"
-                            else -> "Status: ${state.kycStatus!!.kycStatus.name}"
-                        }
-                        Text(kycText, style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(onClick = onOpenKyc) {
-                            Text("Manage Govt ID Verification")
-                        }
-                    }
-                }
-            }
-
-            item {
-                Text("Recent Ride Alerts", style = MaterialTheme.typography.titleMedium)
-            }
-
-            if (state.notifications.isEmpty()) {
-                item {
-                    Text(
-                        "No join requests or cancellation alerts yet.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                items(state.notifications, key = { it.id }) { alert ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(alert.title, style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(4.dp))
-                            Text(alert.body, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
-
-            item {
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = { viewModel.onIntent(SettingsIntent.SignOut) },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                .padding(padding),
+        ) { layout ->
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = 720.dp)
+                        .navigationBarsPadding(),
+                    contentPadding = PaddingValues(horizontal = layout.horizontalPadding, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Text("Sign Out")
+                    item(key = "kyc_card") {
+                        SectionCard(
+                            title = "KYC Verification",
+                            subtitle = "Government ID verification status",
+                            icon = Icons.Default.VerifiedUser,
+                        ) {
+                            val kycText = when {
+                                state.kycStatus == null -> "Checking..."
+                                !state.kycStatus!!.kycRequired -> "Bypassed for MVP (${state.kycStatus!!.kycStatus.name})"
+                                else -> "Status: ${state.kycStatus!!.kycStatus.name}"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                            ) {
+                                Text(
+                                    text = kycText,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onOpenKyc,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Manage Govt ID Verification")
+                            }
+                        }
+                    }
+
+                    item(key = "alerts_header") {
+                        Text(
+                            text = "Recent Ride Alerts",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+
+                    if (state.notifications.isEmpty()) {
+                        item(key = "alerts_empty") {
+                            SectionCard(
+                                title = "All caught up",
+                                icon = Icons.Default.Notifications,
+                            ) {
+                                Text(
+                                    text = "No join requests or cancellation alerts yet.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        items(state.notifications, key = { it.id }, contentType = { "alert" }) { alert ->
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(alert.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        alert.body,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "sign_out") {
+                        Spacer(Modifier.height(10.dp))
+                        PrimaryCtaButton(
+                            text = "Sign Out",
+                            onClick = { viewModel.onIntent(SettingsIntent.SignOut) },
+                            icon = Icons.AutoMirrored.Filled.Logout,
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        )
+                    }
                 }
             }
         }

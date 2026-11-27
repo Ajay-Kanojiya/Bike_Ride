@@ -160,8 +160,20 @@ private fun AppNavGraph() {
         composable<AppRoute.Profile> { entry ->
             val args = entry.toRoute<AppRoute.Profile>()
             ProfileRoute(
-                showBackButton = !args.onboardingMode,
-                onBack = { navController.popBackStack() },
+                showBackButton = true,
+                onboardingMode = args.onboardingMode,
+                onBack = {
+                    if (!navController.popBackStack()) {
+                        scope.launch {
+                            if (args.onboardingMode) {
+                                authService.signOut()
+                            }
+                            navController.navigate(AppRoute.Auth) {
+                                popUpTo<AppRoute.Profile> { inclusive = true }
+                            }
+                        }
+                    }
+                },
                 onSaved = {
                     if (args.onboardingMode) {
                         navController.navigate(AppRoute.Home) {

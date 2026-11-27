@@ -1,7 +1,9 @@
 package com.bikeride.feature.hostride
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,19 +12,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EditRoad
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +61,13 @@ import com.bikeride.core.common.AppError
 import com.bikeride.core.common.AppResult
 import com.bikeride.core.common.MviViewModel
 import com.bikeride.core.common.RideMath
+import com.bikeride.core.designsystem.BikeRideTopBar
+import com.bikeride.core.designsystem.CenteredResponsiveColumn
+import com.bikeride.core.designsystem.ModernInputShape
+import com.bikeride.core.designsystem.PrimaryCtaButton
+import com.bikeride.core.designsystem.ResponsiveScreenContainer
+import com.bikeride.core.designsystem.SectionCard
+import com.bikeride.core.designsystem.StatusBanner
 import com.bikeride.core.location.LocationProvider
 import com.bikeride.core.maps.InteractiveRoutePickerMap
 import com.bikeride.core.maps.PlacesSearchClient
@@ -426,7 +444,10 @@ fun HostRideRoute(
     if (pickerTarget != null) {
         Dialog(
             onDismissRequest = { viewModel.onIntent(HostRideIntent.DismissMapPicker) },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
         ) {
             Scaffold(
                 topBar = {
@@ -479,43 +500,53 @@ fun HostRideRoute(
                             .weight(1f),
                     )
 
-                    Surface(shadowElevation = 6.dp) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                text = "Pan & zoom freely, then tap the exact spot on the map and confirm.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = state.pendingPinLocation?.address ?: "Tap anywhere on the map to drop a pin",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (state.isResolvingPin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Surface(
+                        shadowElevation = 8.dp,
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 680.dp)
+                                    .navigationBarsPadding()
+                                    .padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                OutlinedButton(
-                                    onClick = { viewModel.onIntent(HostRideIntent.DismissMapPicker) },
-                                    modifier = Modifier.weight(1f),
-                                ) { Text("Cancel") }
-                                Button(
-                                    onClick = { viewModel.onIntent(HostRideIntent.ConfirmMapPin) },
-                                    enabled = state.pendingPinLocation != null && !state.isResolvingPin,
-                                    modifier = Modifier.weight(1f),
+                                Text(
+                                    text = "Pan & zoom freely, then tap the exact spot on the map and confirm.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = state.pendingPinLocation?.address ?: "Tap anywhere on the map to drop a pin",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (state.isResolvingPin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Text(
-                                        when (pickerTarget) {
-                                            PlaceFieldTarget.START -> "Confirm Start"
-                                            PlaceFieldTarget.DESTINATION -> "Confirm Dest"
-                                            PlaceFieldTarget.BOARDING -> "Add Stop"
-                                        }
-                                    )
+                                    OutlinedButton(
+                                        onClick = { viewModel.onIntent(HostRideIntent.DismissMapPicker) },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1f).height(50.dp),
+                                    ) { Text("Cancel") }
+                                    Button(
+                                        onClick = { viewModel.onIntent(HostRideIntent.ConfirmMapPin) },
+                                        enabled = state.pendingPinLocation != null && !state.isResolvingPin,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1f).height(50.dp),
+                                    ) {
+                                        Text(
+                                            when (pickerTarget) {
+                                                PlaceFieldTarget.START -> "Confirm Start"
+                                                PlaceFieldTarget.DESTINATION -> "Confirm Dest"
+                                                PlaceFieldTarget.BOARDING -> "Add Stop"
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -526,256 +557,325 @@ fun HostRideRoute(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Host a Bike Ride") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            BikeRideTopBar(
+                title = "Host a Bike Ride",
+                subtitle = "Plan your route, stops & group rules",
+                onBack = onBack,
             )
-        }
+        },
     ) { padding ->
-        Column(
+        ResponsiveScreenContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedTextField(
-                value = state.title,
-                onValueChange = { viewModel.onIntent(HostRideIntent.TitleChanged(it)) },
-                label = { Text("Ride Title (e.g. Nandi Hills Sunrise Run)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            // Step 1: Start Location (always picked first)
-            Text("1. Start Location *", style = MaterialTheme.typography.titleMedium)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(padding),
+        ) { layout ->
+            CenteredResponsiveColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding(),
+                maxContentWidth = 760.dp,
+                horizontalPadding = layout.horizontalPadding,
+                verticalSpacing = 16.dp,
             ) {
-                OutlinedTextField(
-                    value = state.startQuery,
-                    onValueChange = { viewModel.onIntent(HostRideIntent.PlaceQueryChanged(PlaceFieldTarget.START, it)) },
-                    placeholder = { Text("Search or pick Start on map") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                FilledTonalIconButton(
-                    onClick = { viewModel.onIntent(HostRideIntent.OpenMapPicker(PlaceFieldTarget.START)) }
-                ) {
-                    Icon(Icons.Default.Map, contentDescription = "Pick Start on Map")
-                }
-            }
-
-            // Step 2: Destination (unlocked once Start is fixed)
-            val hasStart = state.startPlace != null
-            Text(
-                text = if (hasStart) "2. Destination *" else "2. Destination (Pick Start first)",
-                style = MaterialTheme.typography.titleMedium,
-                color = if (hasStart) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = state.destQuery,
-                    onValueChange = { viewModel.onIntent(HostRideIntent.PlaceQueryChanged(PlaceFieldTarget.DESTINATION, it)) },
-                    placeholder = { Text(if (hasStart) "Search or pick Destination on map" else "Set Start Location first") },
-                    enabled = hasStart,
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                FilledTonalIconButton(
-                    onClick = { viewModel.onIntent(HostRideIntent.OpenMapPicker(PlaceFieldTarget.DESTINATION)) },
-                    enabled = hasStart,
-                ) {
-                    Icon(Icons.Default.Map, contentDescription = "Pick Destination on Map")
-                }
-            }
-
-            // Step 3: Optional Mid-Route Boarding Points (unlocked once Start & Destination are set)
-            val hasRoute = state.startPlace != null && state.destPlace != null
-            if (hasRoute) {
-                Text("3. Mid-Route Boarding Points (First 60% of route)", style = MaterialTheme.typography.titleMedium)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Section 1: Route & Stops
+                SectionCard(
+                    title = "Route & Stops",
+                    subtitle = "Set start, destination & optional boarding points (first 60%)",
+                    icon = Icons.Default.EditRoad,
                 ) {
                     OutlinedTextField(
-                        value = state.boardingQuery,
-                        onValueChange = { viewModel.onIntent(HostRideIntent.PlaceQueryChanged(PlaceFieldTarget.BOARDING, it)) },
-                        placeholder = { Text("Search or pick a mid-route stop") },
+                        value = state.title,
+                        onValueChange = { viewModel.onIntent(HostRideIntent.TitleChanged(it)) },
+                        label = { Text("Ride Title (e.g. Nandi Hills Sunrise Run)") },
+                        shape = ModernInputShape,
                         singleLine = true,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    FilledTonalIconButton(
-                        onClick = { viewModel.onIntent(HostRideIntent.OpenMapPicker(PlaceFieldTarget.BOARDING)) }
+
+                    Text("1. Start Location *", style = MaterialTheme.typography.titleSmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Default.Map, contentDescription = "Pick Boarding Stop on Map")
-                    }
-                }
-            }
-
-            if (state.predictions.isNotEmpty()) {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        state.predictions.forEachIndexed { idx, pred ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.onIntent(HostRideIntent.SelectPrediction(pred)) }
-                                    .padding(12.dp)
-                            ) {
-                                Text(pred.primaryText, style = MaterialTheme.typography.titleMedium)
-                                if (pred.secondaryText.isNotBlank()) {
-                                    Text(pred.secondaryText, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                            if (idx < state.predictions.lastIndex) HorizontalDivider()
-                        }
-                    }
-                }
-            }
-
-            if (state.boardingPoints.isNotEmpty()) {
-                state.boardingPoints.forEachIndexed { idx, bp ->
-                    val progress = state.routePreview?.boardingPoints?.getOrNull(idx)
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        OutlinedTextField(
+                            value = state.startQuery,
+                            onValueChange = { viewModel.onIntent(HostRideIntent.PlaceQueryChanged(PlaceFieldTarget.START, it)) },
+                            placeholder = { Text("Search or pick Start on map") },
+                            shape = ModernInputShape,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilledTonalIconButton(
+                            onClick = { viewModel.onIntent(HostRideIntent.OpenMapPicker(PlaceFieldTarget.START)) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.size(54.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("${idx + 1}. ${bp.address}", style = MaterialTheme.typography.bodyMedium)
-                                if (progress != null) {
-                                    val pct = (progress.routeProgressRatio * 100).toInt()
-                                    Text(
-                                        text = if (progress.isEligibleForBoarding) {
-                                            "At $pct% of route (eligible <= 60%)"
-                                        } else {
-                                            "At $pct% of route — exceeds 60% cutoff, remove to publish"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (progress.isEligibleForBoarding) {
-                                            MaterialTheme.colorScheme.secondary
-                                        } else {
-                                            MaterialTheme.colorScheme.error
-                                        },
-                                    )
-                                }
-                            }
-                            IconButton(onClick = { viewModel.onIntent(HostRideIntent.RemoveBoardingPoint(idx)) }) {
-                                Icon(Icons.Default.Close, contentDescription = "Remove stop")
+                            Icon(Icons.Default.Map, contentDescription = "Pick Start on Map")
+                        }
+                    }
+
+                    val hasStart = state.startPlace != null
+                    Text(
+                        text = if (hasStart) "2. Destination *" else "2. Destination (Pick Start first)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (hasStart) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = state.destQuery,
+                            onValueChange = { viewModel.onIntent(HostRideIntent.PlaceQueryChanged(PlaceFieldTarget.DESTINATION, it)) },
+                            placeholder = { Text(if (hasStart) "Search or pick Destination on map" else "Set Start Location first") },
+                            enabled = hasStart,
+                            shape = ModernInputShape,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilledTonalIconButton(
+                            onClick = { viewModel.onIntent(HostRideIntent.OpenMapPicker(PlaceFieldTarget.DESTINATION)) },
+                            enabled = hasStart,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.size(54.dp),
+                        ) {
+                            Icon(Icons.Default.Map, contentDescription = "Pick Destination on Map")
+                        }
+                    }
+
+                    val hasRoute = state.startPlace != null && state.destPlace != null
+                    if (hasRoute) {
+                        Text("3. Mid-Route Boarding Points (<= 60% route)", style = MaterialTheme.typography.titleSmall)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = state.boardingQuery,
+                                onValueChange = { viewModel.onIntent(HostRideIntent.PlaceQueryChanged(PlaceFieldTarget.BOARDING, it)) },
+                                placeholder = { Text("Search or pick a mid-route stop") },
+                                shape = ModernInputShape,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledTonalIconButton(
+                                onClick = { viewModel.onIntent(HostRideIntent.OpenMapPicker(PlaceFieldTarget.BOARDING)) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.size(54.dp),
+                            ) {
+                                Icon(Icons.Default.Map, contentDescription = "Pick Boarding Stop on Map")
                             }
                         }
                     }
+
+                    if (state.predictions.isNotEmpty()) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        ) {
+                            Column {
+                                state.predictions.forEachIndexed { idx, pred ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { viewModel.onIntent(HostRideIntent.SelectPrediction(pred)) }
+                                            .padding(12.dp)
+                                    ) {
+                                        Text(pred.primaryText, style = MaterialTheme.typography.titleMedium)
+                                        if (pred.secondaryText.isNotBlank()) {
+                                            Text(
+                                                pred.secondaryText,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    if (idx < state.predictions.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                            }
+                        }
+                    }
+
+                    if (state.boardingPoints.isNotEmpty()) {
+                        state.boardingPoints.forEachIndexed { idx, bp ->
+                            val progress = state.routePreview?.boardingPoints?.getOrNull(idx)
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${idx + 1}. ${bp.address}", style = MaterialTheme.typography.bodyMedium)
+                                        if (progress != null) {
+                                            val pct = (progress.routeProgressRatio * 100).toInt()
+                                            Text(
+                                                text = if (progress.isEligibleForBoarding) {
+                                                    "At $pct% of route (eligible <= 60%)"
+                                                } else {
+                                                    "At $pct% of route — exceeds 60% cutoff, remove to publish"
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (progress.isEligibleForBoarding) {
+                                                    MaterialTheme.colorScheme.secondary
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                            )
+                                        }
+                                    }
+                                    IconButton(onClick = { viewModel.onIntent(HostRideIntent.RemoveBoardingPoint(idx)) }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Remove stop")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (hasRoute) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth().height(if (layout.isWide) 240.dp else 190.dp),
+                        ) {
+                            RideRouteMapView(
+                                start = GeoPoint(state.startPlace!!.lat, state.startPlace!!.lng),
+                                destination = GeoPoint(state.destPlace!!.lat, state.destPlace!!.lng),
+                                boardingPoints = state.routePreview?.boardingPoints.orEmpty(),
+                                encodedPolyline = state.routePreview?.encodedPolyline.orEmpty(),
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
                 }
-            }
 
-            // Read-only Route Preview Map once both Start and Destination are fixed
-            if (hasRoute) {
-                RideRouteMapView(
-                    start = GeoPoint(state.startPlace!!.lat, state.startPlace!!.lng),
-                    destination = GeoPoint(state.destPlace!!.lat, state.destPlace!!.lng),
-                    boardingPoints = state.routePreview?.boardingPoints.orEmpty(),
-                    encodedPolyline = state.routePreview?.encodedPolyline.orEmpty(),
-                    modifier = Modifier.fillMaxWidth().height(190.dp),
-                )
-            }
+                // Section 2: Schedule & Duration
+                SectionCard(
+                    title = "Schedule & Pacing",
+                    subtitle = "Default journey time includes a +20% group pacing buffer",
+                    icon = Icons.Default.Schedule,
+                ) {
+                    state.routePreview?.let { preview ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Travel Time: ${RideMath.formatDuration(preview.googleDurationSec)} · Default (+20%): ${RideMath.formatDuration(preview.defaultEstimatedDurationSec)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
 
-            state.routePreview?.let { preview ->
-                Text(
-                    text = "Travel Time: ${RideMath.formatDuration(preview.googleDurationSec)} · Default (+20%): ${RideMath.formatDuration(preview.defaultEstimatedDurationSec)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            OutlinedTextField(
-                value = state.customDurationMinutesText,
-                onValueChange = { viewModel.onIntent(HostRideIntent.CustomDurationChanged(it)) },
-                label = { Text("Estimated Journey Time (Minutes, defaults to +20%)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = state.scheduledDateText,
-                    onValueChange = { viewModel.onIntent(HostRideIntent.DateChanged(it)) },
-                    label = { Text("Date (YYYY-MM-DD)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = state.scheduledTimeText,
-                    onValueChange = { viewModel.onIntent(HostRideIntent.TimeChanged(it)) },
-                    label = { Text("Time (HH:MM UTC)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            OutlinedTextField(
-                value = state.maxRidersText,
-                onValueChange = { viewModel.onIntent(HostRideIntent.MaxRidersChanged(it)) },
-                label = { Text("Max Riders (including host)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Text("Gender Preference *", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GenderPreference.entries.forEach { pref ->
-                    FilterChip(
-                        selected = state.genderPreference == pref,
-                        onClick = { viewModel.onIntent(HostRideIntent.GenderPreferenceSelected(pref)) },
-                        label = { Text(pref.displayName) },
+                    OutlinedTextField(
+                        value = state.customDurationMinutesText,
+                        onValueChange = { viewModel.onIntent(HostRideIntent.CustomDurationChanged(it)) },
+                        label = { Text("Estimated Journey Time (Minutes, defaults to +20%)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = ModernInputShape,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Require join requests", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = if (state.requireApproval) "Riders must request approval first" else "Anyone eligible can join immediately",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = state.scheduledDateText,
+                            onValueChange = { viewModel.onIntent(HostRideIntent.DateChanged(it)) },
+                            label = { Text("Date (YYYY-MM-DD)") },
+                            shape = ModernInputShape,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = state.scheduledTimeText,
+                            onValueChange = { viewModel.onIntent(HostRideIntent.TimeChanged(it)) },
+                            label = { Text("Time (HH:MM UTC)") },
+                            shape = ModernInputShape,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // Section 3: Group Rules
+                SectionCard(
+                    title = "Group & Join Rules",
+                    icon = Icons.Default.Group,
+                ) {
+                    OutlinedTextField(
+                        value = state.maxRidersText,
+                        onValueChange = { viewModel.onIntent(HostRideIntent.MaxRidersChanged(it)) },
+                        label = { Text("Max Riders (including host)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = ModernInputShape,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
+
+                    Text("Gender Preference *", style = MaterialTheme.typography.titleSmall)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        GenderPreference.entries.forEach { pref ->
+                            FilterChip(
+                                selected = state.genderPreference == pref,
+                                onClick = { viewModel.onIntent(HostRideIntent.GenderPreferenceSelected(pref)) },
+                                label = { Text(pref.displayName) },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Require join requests", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = if (state.requireApproval) "Riders must request approval first" else "Anyone eligible can join immediately",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.requireApproval,
+                            onCheckedChange = { viewModel.onIntent(HostRideIntent.RequireApprovalChanged(it)) },
+                        )
+                    }
                 }
-                Switch(
-                    checked = state.requireApproval,
-                    onCheckedChange = { viewModel.onIntent(HostRideIntent.RequireApprovalChanged(it)) },
+
+                state.errorMessage?.let { StatusBanner(message = it, isError = true) }
+
+                PrimaryCtaButton(
+                    text = "Publish Bike Ride",
+                    onClick = { viewModel.onIntent(HostRideIntent.PublishRide) },
+                    isLoading = state.isSubmitting,
                 )
-            }
 
-            state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { viewModel.onIntent(HostRideIntent.PublishRide) },
-                enabled = !state.isSubmitting,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) {
-                Text("Publish Bike Ride")
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
