@@ -94,6 +94,8 @@ data class ActiveRideUiState(
     /** Auto camera zoom while navigating (speed & upcoming-turn aware); null = map default. */
     val navigationZoom: Double? = null,
     val isRerouting: Boolean = false,
+    /** I'm away from the route of the ride I joined (the host's planned route), not just my personal one. */
+    val isOffRideRoute: Boolean = false,
     val settings: RideSettings = RideSettings(),
     val focusOverride: GeoPoint? = null,
     val followMyLocation: Boolean = true,
@@ -377,11 +379,13 @@ class ActiveRideViewModel(
         lastFixEpochMs = nowMs
         mySpeedMps = speedMps
         val here = fix.toGeoPoint()
+        val rideRouteOffset = groupRoute?.project(here)?.offsetMeters
         updateState {
             it.copy(
                 myLocation = here,
                 myHeadingDegrees = heading.toFloat(),
                 mySpeed = NavFormat.speed(speedMps, it.settings.speedUnit),
+                isOffRideRoute = isOffRideRoute(rideRouteOffset, wasOff = it.isOffRideRoute),
             )
         }
 
@@ -543,7 +547,7 @@ class ActiveRideViewModel(
         super.onCleared()
     }
 
-    private companion object {
+    internal companion object {
         const val LOOP_INTERVAL_MS = 3_000L
         const val MAX_RECONNECT_DELAY_MS = 30_000L
         /** Blips shorter than this (cell handover) don't flash the offline banner. */
@@ -555,6 +559,15 @@ class ActiveRideViewModel(
         const val MIN_REROUTE_INTERVAL_MS = 8_000L
         const val ROUTE_REFRESH_INTERVAL_MS = 120_000L
         const val ON_ROUTE_MAX_OFFSET_M = 300.0
+        /** Back "on route" only once well inside the threshold, so the warning doesn't flicker at the edge. */
+        const val BACK_ON_ROUTE_OFFSET_M = 200.0
+
+        /** Off the joined ride's route when farther than [ON_ROUTE_MAX_OFFSET_M] (same rule as the Home card). */
+        internal fun isOffRideRoute(offsetMeters: Double?, wasOff: Boolean): Boolean = when {
+            offsetMeters == null -> false
+            wasOff -> offsetMeters > BACK_ON_ROUTE_OFFSET_M
+            else -> offsetMeters > ON_ROUTE_MAX_OFFSET_M
+        }
     }
 }
 

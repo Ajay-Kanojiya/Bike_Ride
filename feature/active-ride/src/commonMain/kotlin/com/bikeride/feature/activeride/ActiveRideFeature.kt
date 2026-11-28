@@ -215,8 +215,9 @@ fun ActiveRideScreen(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (isNavigating) NavigationBanner(state, onBack, onIntent)
                         val routeStatus = when {
-                            state.isRerouting -> "Rerouting…"
-                            state.navigation?.isOffRoute == true -> "Off route"
+                            isNavigating && state.isRerouting -> "Rerouting…"
+                            isNavigating && state.navigation?.isOffRoute == true -> "Off route"
+                            state.isOffRideRoute -> "Off the ride route"
                             else -> null
                         }
                         if (!state.isLiveConnected) OfflinePill()
@@ -232,7 +233,7 @@ fun ActiveRideScreen(
                                 )
                             }
                         }
-                        if (isNavigating && routeStatus != null) {
+                        if (routeStatus != null) {
                             Surface(shape = PillShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
                                 Text(
                                     routeStatus,
