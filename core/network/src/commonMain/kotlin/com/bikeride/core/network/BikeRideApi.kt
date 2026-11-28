@@ -4,18 +4,21 @@ import com.bikeride.core.auth.AuthService
 import com.bikeride.core.common.AppError
 import com.bikeride.core.common.AppResult
 import com.bikeride.core.model.KycAccessStatus
+import com.bikeride.core.model.MarkerIcon
 import com.bikeride.core.model.PlaceLocation
 import com.bikeride.core.model.PlacePrediction
 import com.bikeride.core.model.RideDetail
 import com.bikeride.core.model.RideNotification
-import com.bikeride.core.model.RiderLiveLocation
+import com.bikeride.core.model.RiderContact
+import com.bikeride.core.model.LiveSession
 import com.bikeride.core.model.RideSummary
 import com.bikeride.core.model.RoutePreview
 import com.bikeride.core.model.UserBike
 import com.bikeride.core.model.UserProfile
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.ResponseException
+import kotlinx.coroutines.CancellationException
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.delete
@@ -70,25 +73,42 @@ interface BikeRideApi {
         endDateIso: String? = null,
     ): AppResult<List<RideSummary>>
 
+    /** Public rides already in progress near the point (the "Live" tab). */
+    suspend fun discoverLiveRides(lat: Double, lng: Double, radiusKm: Int = 30): AppResult<List<RideSummary>>
+
+    /** Branded verification email for the signed-in, not-yet-verified account (503 = use Firebase's default). */
+    suspend fun requestVerificationEmail(): AppResult<Unit>
+
+    /** Branded password-reset email; same answer whether or not the account exists. */
+    suspend fun requestPasswordReset(email: String): AppResult<Unit>
+
     suspend fun getRideDetail(rideId: String): AppResult<RideDetail>
     suspend fun createRide(request: CreateRideRequestDto): AppResult<RideDetail>
+
+    /** Starts an on-the-spot trip from [start] to [destination]; the ride is live immediately. */
+    suspend fun startRideNow(start: PlaceLocation, destination: PlaceLocation): AppResult<RideDetail>
     suspend fun joinOrRequestRide(rideId: String, boardingPointId: String? = null): AppResult<RideDetail>
     suspend fun joinRideByInvite(inviteCode: String, boardingPointId: String? = null): AppResult<RideDetail>
     suspend fun startRide(rideId: String): AppResult<RideDetail>
     suspend fun completeRide(rideId: String): AppResult<RideDetail>
-    suspend fun publishLiveLocation(
-        rideId: String,
-        lat: Double,
-        lng: Double,
-        heading: Double? = null,
-        speedMps: Double? = null,
-    ): AppResult<RiderLiveLocation>
-    suspend fun getLiveLocations(rideId: String): AppResult<List<RiderLiveLocation>>
+    /** Approved members only: syncs live-map access and returns the Realtime Database paths. */
+    suspend fun openLiveSession(rideId: String): AppResult<LiveSession>
+    suspend fun updateMapPreferences(markerIcon: MarkerIcon, markerColorHex: String): AppResult<UserProfile>
     suspend fun approveJoinRequest(rideId: String, riderUserId: String): AppResult<RideDetail>
     suspend fun declineJoinRequest(rideId: String, riderUserId: String): AppResult<RideDetail>
     suspend fun cancelParticipation(rideId: String): AppResult<RideDetail>
     suspend fun toggleFavorite(rideId: String): AppResult<Boolean>
     suspend fun getFavoriteRides(): AppResult<List<RideSummary>>
+    suspend fun getMyActiveRides(): AppResult<List<RideSummary>>
+    /** Host-only: cancels (soft-deletes) a ride that hasn't started; riders are alerted. */
+    suspend fun deleteRide(rideId: String): AppResult<Unit>
+
+    // Rider invitations
+    suspend fun getRecentRiders(): AppResult<List<RiderContact>>
+    suspend fun searchRidersByPhone(phone: String): AppResult<List<RiderContact>>
+    suspend fun inviteRiders(rideId: String, userIds: List<String>): AppResult<RideDetail>
+    suspend fun getMyInvitations(): AppResult<List<RideSummary>>
+    suspend fun respondToInvitation(rideId: String, accept: Boolean): AppResult<RideDetail>
 }
 
 class KtorBikeRideApi(
@@ -117,19 +137,14 @@ class KtorBikeRideApi(
         return try {
             val token = authService.getIdToken(forceRefresh = false)
             AppResult.Success(block(token))
-        } catch (ex: ClientRequestException) {
+        } catch (ex: CancellationException) {
+            throw ex
+        } catch (ex: ResponseException) {
+            // 4xx and 5xx: prefer the server's human `detail`, never show raw JSON.
             val bodyText = runCatching { ex.response.bodyAsText() }.getOrDefault("")
-            val error = when {
-                ex.response.status == HttpStatusCode.Unauthorized -> AppError.Unauthorized()
-                ex.response.status == HttpStatusCode.Forbidden && bodyText.contains("KYC_REQUIRED") ->
-                    AppError.KycRequired()
-                ex.response.status == HttpStatusCode.Conflict -> AppError.Conflict(bodyText.ifBlank { "Conflict" })
-                ex.response.status == HttpStatusCode.BadRequest -> AppError.Validation(bodyText.ifBlank { "Invalid input" })
-                else -> AppError.Unknown(bodyText.ifBlank { ex.message })
-            }
-            AppResult.Error(error)
+            AppResult.Error(ApiErrorMapper.fromHttp(ex.response.status.value, bodyText))
         } catch (t: Throwable) {
-            AppResult.Error(AppError.Network(t.message ?: "Unable to reach BikeRide server."))
+            AppResult.Error(ApiErrorMapper.fromThrowable(t))
         }
     }
 
@@ -258,9 +273,37 @@ class KtorBikeRideApi(
         }.body<List<RideSummaryDto>>().map { it.toSummaryDomain() }
     }
 
+    override suspend fun discoverLiveRides(lat: Double, lng: Double, radiusKm: Int): AppResult<List<RideSummary>> =
+        safeCall { token ->
+            client.get("rides/live-nearby") {
+                attachAuth(token)
+                parameter("lat", lat)
+                parameter("lng", lng)
+                parameter("radius_km", radiusKm)
+            }.body<List<RideSummaryDto>>().map { it.toSummaryDomain() }
+        }
+
+    override suspend fun requestVerificationEmail(): AppResult<Unit> = safeCall { token ->
+        client.post("auth/verification-email") { attachAuth(token) }
+        Unit
+    }
+
+    override suspend fun requestPasswordReset(email: String): AppResult<Unit> = safeCall { _ ->
+        client.post("auth/password-reset") { setBody(PasswordResetRequestDto(email.trim())) }
+        Unit
+    }
+
     override suspend fun getRideDetail(rideId: String): AppResult<RideDetail> = safeCall { token ->
         client.get("rides/$rideId") { attachAuth(token) }.body<RideSummaryDto>().toDetailDomain()
     }
+
+    override suspend fun startRideNow(start: PlaceLocation, destination: PlaceLocation): AppResult<RideDetail> =
+        safeCall { token ->
+            client.post("rides/now") {
+                attachAuth(token)
+                setBody(RideNowRequestDto(start = start.toDto(), destination = destination.toDto()))
+            }.body<RideSummaryDto>().toDetailDomain()
+        }
 
     override suspend fun createRide(request: CreateRideRequestDto): AppResult<RideDetail> = safeCall { token ->
         client.post("rides") {
@@ -299,24 +342,16 @@ class KtorBikeRideApi(
             .toDetailDomain()
     }
 
-    override suspend fun publishLiveLocation(
-        rideId: String,
-        lat: Double,
-        lng: Double,
-        heading: Double?,
-        speedMps: Double?,
-    ): AppResult<RiderLiveLocation> = safeCall { token ->
-        client.post("rides/$rideId/live-location") {
-            attachAuth(token)
-            setBody(LiveLocationUpdateDto(lat = lat, lng = lng, heading = heading, speedMps = speedMps))
-        }.body<RiderLiveLocationDto>().toDomain()
+    override suspend fun openLiveSession(rideId: String): AppResult<LiveSession> = safeCall { token ->
+        client.post("rides/$rideId/live-session") { attachAuth(token) }.body<LiveSessionDto>().toDomain()
     }
 
-    override suspend fun getLiveLocations(rideId: String): AppResult<List<RiderLiveLocation>> =
+    override suspend fun updateMapPreferences(markerIcon: MarkerIcon, markerColorHex: String): AppResult<UserProfile> =
         safeCall { token ->
-            client.get("rides/$rideId/live-locations") { attachAuth(token) }
-                .body<List<RiderLiveLocationDto>>()
-                .map { it.toDomain() }
+            client.put("users/me/map-preferences") {
+                attachAuth(token)
+                setBody(MapPreferencesDto(markerIcon = markerIcon, markerColor = markerColorHex))
+            }.body<UserProfileDto>().toDomain()
         }
 
     override suspend fun approveJoinRequest(rideId: String, riderUserId: String): AppResult<RideDetail> =
@@ -347,6 +382,44 @@ class KtorBikeRideApi(
 
     override suspend fun getFavoriteRides(): AppResult<List<RideSummary>> = safeCall { token ->
         client.get("rides/favorites") { attachAuth(token) }
+            .body<List<RideSummaryDto>>()
+            .map { it.toSummaryDomain() }
+    }
+
+    override suspend fun getRecentRiders(): AppResult<List<RiderContact>> = safeCall { token ->
+        client.get("users/me/recent-riders") { attachAuth(token) }.body<List<RiderContactDto>>().map { it.toDomain() }
+    }
+
+    override suspend fun searchRidersByPhone(phone: String): AppResult<List<RiderContact>> = safeCall { token ->
+        client.get("users/search") {
+            attachAuth(token)
+            parameter("phone", phone)
+        }.body<List<RiderContactDto>>().map { it.toDomain() }
+    }
+
+    override suspend fun inviteRiders(rideId: String, userIds: List<String>): AppResult<RideDetail> = safeCall { token ->
+        client.post("rides/$rideId/invites") {
+            attachAuth(token)
+            setBody(InviteRidersDto(userIds))
+        }.body<RideSummaryDto>().toDetailDomain()
+    }
+
+    override suspend fun getMyInvitations(): AppResult<List<RideSummary>> = safeCall { token ->
+        client.get("rides/invitations") { attachAuth(token) }.body<List<RideSummaryDto>>().map { it.toSummaryDomain() }
+    }
+
+    override suspend fun respondToInvitation(rideId: String, accept: Boolean): AppResult<RideDetail> = safeCall { token ->
+        val action = if (accept) "accept" else "decline"
+        client.post("rides/$rideId/invitation/$action") { attachAuth(token) }.body<RideSummaryDto>().toDetailDomain()
+    }
+
+    override suspend fun deleteRide(rideId: String): AppResult<Unit> = safeCall { token ->
+        client.delete("rides/$rideId") { attachAuth(token) }
+        Unit
+    }
+
+    override suspend fun getMyActiveRides(): AppResult<List<RideSummary>> = safeCall { token ->
+        client.get("rides/active") { attachAuth(token) }
             .body<List<RideSummaryDto>>()
             .map { it.toSummaryDomain() }
     }

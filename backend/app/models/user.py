@@ -16,7 +16,9 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
-from app.models.enums import Gender, KycStatus
+from app.models.enums import Gender, KycStatus, MarkerIcon
+
+DEFAULT_MARKER_COLOR = "#1A73E8"
 
 
 def _utcnow() -> datetime:
@@ -34,6 +36,9 @@ class User(Base):
     full_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     age: Mapped[int | None] = mapped_column(Integer, nullable=True)
     gender: Mapped[Gender | None] = mapped_column(SAEnum(Gender, name="gender_enum"), nullable=True)
+
+    marker_icon: Mapped[str] = mapped_column(String(24), default=MarkerIcon.MOTORBIKE.value, nullable=False)
+    marker_color: Mapped[str] = mapped_column(String(7), default=DEFAULT_MARKER_COLOR, nullable=False)
 
     kyc_status: Mapped[KycStatus] = mapped_column(
         SAEnum(KycStatus, name="kyc_status_enum"),

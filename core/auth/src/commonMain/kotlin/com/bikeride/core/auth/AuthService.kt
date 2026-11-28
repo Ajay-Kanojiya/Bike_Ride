@@ -7,6 +7,8 @@ data class AuthUserSession(
     val uid: String,
     val email: String? = null,
     val phoneNumber: String? = null,
+    /** False only for email/password accounts whose inbox hasn't been confirmed (phone sign-in is verified by OTP). */
+    val isEmailVerified: Boolean = true,
 )
 
 /**
@@ -20,6 +22,18 @@ interface AuthService {
     suspend fun signUpWithEmail(email: String, password: String): AppResult<AuthUserSession>
     suspend fun sendPhoneOtp(phoneNumber: String): AppResult<String> // returns verificationId
     suspend fun verifyPhoneOtp(verificationId: String, smsCode: String): AppResult<AuthUserSession>
+
+    /** Emails a Firebase password-reset link (no account enumeration: callers show the same message either way). */
+    suspend fun sendPasswordReset(email: String): AppResult<Unit>
+
+    /** Sends (or re-sends) the Firebase verification link to the signed-in email account. */
+    suspend fun sendEmailVerification(): AppResult<Unit>
+
+    /**
+     * Reloads the account from Firebase after the user tapped the link. When verified, the ID token
+     * is refreshed so the backend sees `email_verified = true`. Returns the latest verified flag.
+     */
+    suspend fun refreshEmailVerification(): AppResult<Boolean>
     suspend fun getIdToken(forceRefresh: Boolean = false): String?
     suspend fun getPushToken(): String?
     fun platformName(): String

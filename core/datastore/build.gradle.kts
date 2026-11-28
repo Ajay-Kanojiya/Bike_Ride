@@ -5,6 +5,7 @@ plugins {
 kotlin {
     sourceSets {
         commonMain.dependencies {
+            api(projects.core.model)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.koin.core)
         }

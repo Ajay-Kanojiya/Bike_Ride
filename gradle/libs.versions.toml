@@ -12,7 +12,6 @@ androidx-sqlite = "2.5.0-alpha12"
 compose-multiplatform = "1.7.3"
 firebase-bom = "33.9.0"
 google-maps-compose = "6.4.1"
-google-places = "4.1.0"
 google-services = "4.4.2"
 koin = "4.0.2"
 kotlin = "2.1.10"
@@ -24,6 +23,7 @@ ktor = "3.0.3"
 osmdroid = "6.1.20"
 play-services-location = "21.3.0"
 play-services-maps = "19.0.0"
+play-services-code-scanner = "16.1.0"
 turbine = "1.2.0"
 zxing-core = "3.5.3"
 
@@ -71,11 +71,12 @@ ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebase-bom" }
 firebase-auth = { module = "com.google.firebase:firebase-auth" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+firebase-database = { module = "com.google.firebase:firebase-database" }
 google-maps-compose = { module = "com.google.maps.android:maps-compose", version.ref = "google-maps-compose" }
-google-places = { module = "com.google.android.libraries.places:places", version.ref = "google-places" }
 osmdroid-android = { module = "org.osmdroid:osmdroid-android", version.ref = "osmdroid" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
 play-services-maps = { module = "com.google.android.gms:play-services-maps", version.ref = "play-services-maps" }
+play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "play-services-code-scanner" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing-core" }
 
 # Testing

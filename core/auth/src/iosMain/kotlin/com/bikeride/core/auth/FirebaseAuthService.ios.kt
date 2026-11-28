@@ -16,6 +16,12 @@ interface IosFirebaseAuthBridge {
     fun sendPhoneOtp(phoneNumber: String, onResult: (String?, String?) -> Unit)
     fun verifyPhoneOtp(verificationId: String, smsCode: String, onResult: (AuthUserSession?, String?) -> Unit)
     fun fetchIdToken(forceRefresh: Boolean, onResult: (String?) -> Unit)
+    /** `Auth.auth().sendPasswordReset(withEmail:)`; error message or null. */
+    fun sendPasswordReset(email: String, onResult: (String?) -> Unit)
+    /** `Auth.auth().currentUser?.sendEmailVerification`; error message or null. */
+    fun sendEmailVerification(onResult: (String?) -> Unit)
+    /** Reloads the user (and force-refreshes the ID token when verified); returns the session or an error. */
+    fun reloadUser(onResult: (AuthUserSession?, String?) -> Unit)
     fun fetchFcmToken(onResult: (String?) -> Unit)
     fun signOut(): String?
 }
@@ -48,6 +54,32 @@ private class IosFirebaseAuthService : AuthService {
                     resume(AppResult.Success(session))
                 } else {
                     resume(AppResult.Error(AppError.Unauthorized(error ?: "Sign-up failed")))
+                }
+            }
+        }
+
+    override suspend fun sendPasswordReset(email: String): AppResult<Unit> =
+        awaitBridge { bridge, resume ->
+            bridge.sendPasswordReset(email.trim()) { error ->
+                resume(if (error == null) AppResult.Success(Unit) else AppResult.Error(AppError.Network(error)))
+            }
+        }
+
+    override suspend fun sendEmailVerification(): AppResult<Unit> =
+        awaitBridge { bridge, resume ->
+            bridge.sendEmailVerification { error ->
+                resume(if (error == null) AppResult.Success(Unit) else AppResult.Error(AppError.Network(error)))
+            }
+        }
+
+    override suspend fun refreshEmailVerification(): AppResult<Boolean> =
+        awaitBridge { bridge, resume ->
+            bridge.reloadUser { session, error ->
+                if (session != null) {
+                    _session.value = session
+                    resume(AppResult.Success(session.isEmailVerified))
+                } else {
+                    resume(AppResult.Error(AppError.Network(error ?: "Could not check verification")))
                 }
             }
         }

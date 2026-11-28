@@ -1,5 +1,6 @@
 package com.bikeride.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -55,9 +56,15 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        DeepLinkInbox.offer(intent?.dataString)
         setContent {
             BikeRideApp()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        DeepLinkInbox.offer(intent.dataString)
     }
 
     override fun onDestroy() {

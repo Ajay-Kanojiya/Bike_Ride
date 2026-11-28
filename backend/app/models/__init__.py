@@ -3,7 +3,6 @@ from app.models.ride import (
     Ride,
     RideBoardingPoint,
     RideFavorite,
-    RideLiveLocation,
     RideParticipant,
 )
 from app.models.user import DeviceToken, KycSubmission, User, UserBike
@@ -15,7 +14,6 @@ __all__ = [
     "Ride",
     "RideBoardingPoint",
     "RideFavorite",
-    "RideLiveLocation",
     "RideParticipant",
     "User",
     "UserBike",

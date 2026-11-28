@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.enums import Gender, KycStatus
+from app.models.enums import Gender, KycStatus, MarkerIcon
 
 
 class BikeCreateRequest(BaseModel):
@@ -35,6 +35,11 @@ class UserProfileUpsertRequest(BaseModel):
     gender: Gender
 
 
+class MapPreferencesRequest(BaseModel):
+    marker_icon: MarkerIcon
+    marker_color: str = Field(pattern="^#[0-9A-Fa-f]{6}$")
+
+
 class DeviceTokenRequest(BaseModel):
     fcm_token: str = Field(min_length=10, max_length=512)
     platform: str = Field(pattern="^(ANDROID|IOS)$")
@@ -54,6 +59,8 @@ class UserProfileResponse(BaseModel):
     kyc_required: bool
     is_profile_complete: bool
     bikes: list[BikeResponse]
+    marker_icon: MarkerIcon = MarkerIcon.MOTORBIKE
+    marker_color: str = "#1A73E8"
 
 
 class KycSubmissionRequest(BaseModel):
@@ -77,3 +84,12 @@ class NotificationResponse(BaseModel):
     body: str
     is_read: bool
     created_at: datetime
+
+
+class RiderContactResponse(BaseModel):
+    """Minimal public info for inviting a rider (no phone/email exposed)."""
+
+    id: uuid.UUID
+    full_name: str
+    marker_icon: MarkerIcon
+    marker_color: str

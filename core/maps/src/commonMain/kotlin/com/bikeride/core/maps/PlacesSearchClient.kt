@@ -7,8 +7,8 @@ import com.bikeride.core.model.PlacePrediction
 import com.bikeride.core.network.BikeRideApi
 
 /**
- * Multiplatform Places Search client backed directly by the native Google Places SDK
- * on Android (`com.google.android.libraries.places:places`) and iOS (`GMSPlacesClient` bridge).
+ * Place search used by every search box. Implementations call our backend's `/maps` proxy, which
+ * uses Google Places (location-biased) so the Google API key never ships inside the app.
  */
 interface PlacesSearchClient {
     suspend fun autocomplete(

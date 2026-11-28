@@ -2,6 +2,7 @@ package com.bikeride.core.location
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.LocationManager
 import com.bikeride.core.common.AppError
 import com.bikeride.core.common.AppResult
 import com.bikeride.core.model.GeoPoint
@@ -21,9 +22,20 @@ private class AndroidLocationProvider : LocationProvider {
             is AppResult.Error -> fix
         }
 
+    override suspend fun getLiveGpsFix(): AppResult<LiveGpsFix> {
+        val context = AndroidLocationContextHolder.appContext
+        val locationManager = context.getSystemService(LocationManager::class.java)
+        if (locationManager?.isLocationEnabled == false) {
+            return AppResult.Error(
+                AppError.Validation("Device location is turned off. Enable Location in settings or search an area.")
+            )
+        }
+        return fetchFusedFix(context)
+    }
+
     @SuppressLint("MissingPermission")
-    override suspend fun getLiveGpsFix(): AppResult<LiveGpsFix> = try {
-        val client = LocationServices.getFusedLocationProviderClient(AndroidLocationContextHolder.appContext)
+    private suspend fun fetchFusedFix(context: Context): AppResult<LiveGpsFix> = try {
+        val client = LocationServices.getFusedLocationProviderClient(context)
         val fresh = client.getCurrentLocation(
             Priority.PRIORITY_HIGH_ACCURACY,
             CancellationTokenSource().token,

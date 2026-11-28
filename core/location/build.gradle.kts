@@ -8,6 +8,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(compose.runtime)
+            implementation(compose.ui)
             implementation(projects.core.common)
             implementation(projects.core.model)
             implementation(libs.koin.core)

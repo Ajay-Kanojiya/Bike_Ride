@@ -58,6 +58,26 @@ private class AndroidFirebaseAuthService : AuthService {
             user.toSession().also { _session.value = it }
         }
 
+    override suspend fun sendPasswordReset(email: String): AppResult<Unit> = runAuthCall {
+        requireAuth().sendPasswordResetEmail(email.trim()).await()
+        Unit
+    }
+
+    override suspend fun sendEmailVerification(): AppResult<Unit> = runAuthCall {
+        val user = requireAuth().currentUser ?: error("Sign in first.")
+        user.sendEmailVerification().await()
+        Unit
+    }
+
+    override suspend fun refreshEmailVerification(): AppResult<Boolean> = runAuthCall {
+        val user = requireAuth().currentUser ?: error("Sign in first.")
+        user.reload().await()
+        val refreshed = requireAuth().currentUser ?: error("Sign in first.")
+        // A token minted before verification still says email_verified=false; mint a new one.
+        if (refreshed.isEmailVerified) refreshed.getIdToken(true).await()
+        refreshed.toSession().also { _session.value = it }.isEmailVerified
+    }
+
     override suspend fun getIdToken(forceRefresh: Boolean): String? =
         runCatching { authOrNull()?.currentUser?.getIdToken(forceRefresh)?.await()?.token }.getOrNull()
 
@@ -85,7 +105,10 @@ private fun com.google.firebase.auth.FirebaseUser.toSession(): AuthUserSession =
     uid = uid,
     email = email,
     phoneNumber = phoneNumber,
+    isEmailVerified = isEmailVerified || providerData.none { it.providerId == EMAIL_PASSWORD_PROVIDER },
 )
+
+private const val EMAIL_PASSWORD_PROVIDER = "password"
 
 /**
  * Activity-scoped hook registered by MainActivity so Phone OTP can attach the foreground Activity

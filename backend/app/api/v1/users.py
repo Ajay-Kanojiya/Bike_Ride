@@ -1,19 +1,23 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import and_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_kyc_policy, get_or_create_current_user
 from app.core.database import get_db_session
+from app.models.enums import MarkerIcon
 from app.models.ride import Notification
 from app.models.user import DeviceToken, User, UserBike
+from app.repositories.ride_repo import RideRepository
 from app.schemas.user import (
     BikeCreateRequest,
     BikeResponse,
     DeviceTokenRequest,
+    MapPreferencesRequest,
     NotificationResponse,
+    RiderContactResponse,
     UserProfileResponse,
     UserProfileUpsertRequest,
 )
@@ -35,6 +39,8 @@ def _serialize_profile(user: User, kyc_policy: KycGatePolicy) -> UserProfileResp
         kyc_required=kyc_policy.is_required,
         is_profile_complete=user.is_profile_complete,
         bikes=[BikeResponse.model_validate(b) for b in user.bikes],
+        marker_icon=MarkerIcon(user.marker_icon),
+        marker_color=user.marker_color,
     )
 
 
@@ -91,6 +97,63 @@ async def update_my_profile(
             detail="Phone number or email is already in use by another rider account.",
         ) from exc
 
+    await session.refresh(user, attribute_names=["bikes"])
+    return _serialize_profile(user, kyc_policy)
+
+
+def _phone_candidates(raw: str) -> list[str]:
+    """Exact-match variants for a typed phone number (with/without +, default +91 for 10 digits)."""
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if len(digits) < 7:
+        return []
+    candidates = {raw.strip(), digits, f"+{digits}"}
+    if len(digits) == 10:
+        candidates.add(f"+91{digits}")
+    return sorted(candidates)
+
+
+def _to_contact(user: User) -> RiderContactResponse:
+    return RiderContactResponse(
+        id=user.id,
+        full_name=user.full_name or "Rider",
+        marker_icon=MarkerIcon(user.marker_icon),
+        marker_color=user.marker_color,
+    )
+
+
+@router.get("/search", response_model=list[RiderContactResponse])
+async def search_riders_by_phone(
+    phone: str = Query(min_length=7, max_length=32),
+    user: User = Depends(get_or_create_current_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[RiderContactResponse]:
+    """Exact phone-number lookup only (no partial matching) so users can't be enumerated."""
+    candidates = _phone_candidates(phone)
+    if not candidates:
+        return []
+    found = await RideRepository(session).find_users_by_phone(candidates, exclude_user_id=user.id)
+    return [_to_contact(u) for u in found if u.full_name]
+
+
+@router.get("/me/recent-riders", response_model=list[RiderContactResponse])
+async def list_recent_riders(
+    user: User = Depends(get_or_create_current_user),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[RiderContactResponse]:
+    riders = await RideRepository(session).get_recent_co_riders(user.id)
+    return [_to_contact(u) for u in riders]
+
+
+@router.put("/me/map-preferences", response_model=UserProfileResponse)
+async def update_my_map_preferences(
+    payload: MapPreferencesRequest,
+    user: User = Depends(get_or_create_current_user),
+    session: AsyncSession = Depends(get_db_session),
+    kyc_policy: KycGatePolicy = Depends(get_kyc_policy),
+) -> UserProfileResponse:
+    user.marker_icon = payload.marker_icon.value
+    user.marker_color = payload.marker_color.upper()
+    await session.commit()
     await session.refresh(user, attribute_names=["bikes"])
     return _serialize_profile(user, kyc_policy)
 

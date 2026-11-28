@@ -49,7 +49,16 @@ data class UserProfile(
     val kycRequired: Boolean,
     val isProfileComplete: Boolean,
     val bikes: List<UserBike>,
+    val markerIcon: MarkerIcon = MarkerIcon.MOTORBIKE,
+    val markerColorHex: String = MarkerIcon.DEFAULT_COLOR_HEX,
 )
+
+enum class SpeedUnit(val label: String) { KMH("km/h"), MPH("mph") }
+
+enum class AppearanceMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
+/** Base map style each rider picks for themselves (stored on the device). */
+enum class MapLayer(val label: String) { STANDARD("Standard"), SATELLITE("Satellite"), TERRAIN("Terrain") }
 
 @Serializable
 data class KycAccessStatus(

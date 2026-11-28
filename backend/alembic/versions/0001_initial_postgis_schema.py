@@ -5,10 +5,11 @@ Revises:
 Create Date: 2026-11-25
 """
 
-from alembic import op
 import geoalchemy2
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "0001_initial_postgis_schema"
 down_revision = None

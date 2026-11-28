@@ -10,6 +10,7 @@ kotlin {
             implementation(projects.core.auth)
             implementation(projects.core.network)
             implementation(projects.core.designsystem)
+            implementation(projects.core.datastore)
         }
     }
 }

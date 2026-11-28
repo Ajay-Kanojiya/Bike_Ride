@@ -30,12 +30,18 @@ from app.models.enums import (
     ParticipantRole,
     ParticipantStatus,
     RideStatus,
+    RideVisibility,
     ScheduleMode,
 )
 
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def _as_utc(value: datetime) -> datetime:
+    """SQLite drops tzinfo; treat naive timestamps as UTC."""
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 _INVITE_ALPHABET = string.ascii_uppercase + string.digits
@@ -100,6 +106,12 @@ class Ride(Base):
         default=JoinMode.INSTANT,
         nullable=False,
     )
+    visibility: Mapped[RideVisibility] = mapped_column(
+        SAEnum(RideVisibility, name="ride_visibility_enum", native_enum=False, length=16),
+        default=RideVisibility.PUBLIC,
+        server_default=RideVisibility.PUBLIC.value,
+        nullable=False,
+    )
     status: Mapped[RideStatus] = mapped_column(
         SAEnum(RideStatus, name="ride_status_enum"),
         default=RideStatus.SCHEDULED,
@@ -134,6 +146,17 @@ class Ride(Base):
             + (self.approved_female_count or 0)
             + (self.approved_non_binary_count or 0)
             + (self.approved_other_count or 0)
+        )
+
+    def active_invite_count(self, now_utc: datetime, excluding_user_id: uuid.UUID | None = None) -> int:
+        """Unexpired invitations; each reserves a seat until accepted, declined or expired."""
+        return sum(
+            1
+            for p in self.participants
+            if p.status == ParticipantStatus.INVITED
+            and p.user_id != excluding_user_id
+            and p.invite_expires_at is not None
+            and _as_utc(p.invite_expires_at) > now_utc
         )
 
     def adjust_gender_count(self, gender: Gender, delta: int) -> None:
@@ -196,6 +219,7 @@ class RideParticipant(Base):
         nullable=False,
     )
     gender_snapshot: Mapped[Gender] = mapped_column(SAEnum(Gender, name="gender_enum"), nullable=False)
+    invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
@@ -233,25 +257,3 @@ class Notification(Base):
     body: Mapped[str] = mapped_column(Text, nullable=False)
     is_read: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
-
-
-class RideLiveLocation(Base):
-    """Latest live GPS coordinate for each approved rider in a hosted ride."""
-
-    __tablename__ = "ride_live_locations"
-    __table_args__ = (UniqueConstraint("ride_id", "user_id", name="uq_ride_live_loc_user"),)
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    ride_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("rides.id", ondelete="CASCADE"), index=True, nullable=False
-    )
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
-    )
-    lat: Mapped[float] = mapped_column(Float, nullable=False)
-    lng: Mapped[float] = mapped_column(Float, nullable=False)
-    heading: Mapped[float | None] = mapped_column(Float, nullable=True)
-    speed_mps: Mapped[float | None] = mapped_column(Float, nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
-    )

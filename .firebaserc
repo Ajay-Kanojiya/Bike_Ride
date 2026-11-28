@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "bikeride-app-202611"
-  }
+    "default": "bikeride-hub-2611"
+  },
+  "targets": {},
+  "etags": {}
 }

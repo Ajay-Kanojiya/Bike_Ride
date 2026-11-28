@@ -64,6 +64,7 @@ class ParticipantStatus(StrEnum):
     PENDING = "PENDING"
     DECLINED = "DECLINED"
     CANCELLED = "CANCELLED"
+    INVITED = "INVITED"  # Host invited this rider; the spot is reserved until accepted or expired
 
 
 class ScheduleMode(StrEnum):
@@ -101,3 +102,18 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     d_lambda = math.radians(lng2 - lng1)
     a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
     return 2 * earth_radius_km * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+class MarkerIcon(StrEnum):
+    """Live-map marker style chosen by each rider (visible to the whole group)."""
+
+    MOTORBIKE = "MOTORBIKE"
+    SCOOTER = "SCOOTER"
+    SPORTS_BIKE = "SPORTS_BIKE"
+    HELMET = "HELMET"
+    INITIALS = "INITIALS"
+
+
+class RideVisibility(StrEnum):
+    PUBLIC = "PUBLIC"  # Discoverable in nearby search; anyone eligible can join/request
+    PRIVATE = "PRIVATE"  # Hidden from discovery; join only via the host's invite QR/code

@@ -10,6 +10,29 @@ val resolvedMapsApiKey: String =
         ?: project.findProperty("MAPS_API_KEY")?.toString()
         ?: System.getenv("MAPS_API_KEY")
         ?: ""
+// The app's Maps key ships inside the APK (anyone can extract it), so it must be a separate key restricted
+// to this Android app + "Maps SDK for Android" only. Never reuse the backend's server key here.
+run {
+    val serverKey = rootProject.file("backend/.env").takeIf { it.exists() }?.readLines()
+        ?.firstOrNull { it.startsWith("GOOGLE_MAPS_API_KEY=") }?.substringAfter("=")?.trim()
+    if (!serverKey.isNullOrBlank() && serverKey == resolvedMapsApiKey.trim()) {
+        logger.warn(
+            "w: MAPS_API_KEY (Android, public inside the APK) is the same as the backend GOOGLE_MAPS_API_KEY. " +
+                "Create a separate Android key restricted to com.bikeride.app + Maps SDK for Android.",
+        )
+    }
+}
+val resolvedApiBaseUrl: String =
+    localProps.getProperty("API_BASE_URL")
+        ?: project.findProperty("API_BASE_URL")?.toString()
+        ?: System.getenv("API_BASE_URL")
+        ?: "http://192.168.1.151:8000"
+// Release builds talk to the deployed HTTPS API (e.g. https://13-234-10-20.sslip.io); falls back to API_BASE_URL.
+val resolvedReleaseApiBaseUrl: String =
+    localProps.getProperty("API_BASE_URL_RELEASE")
+        ?: project.findProperty("API_BASE_URL_RELEASE")?.toString()
+        ?: System.getenv("API_BASE_URL_RELEASE")
+        ?: resolvedApiBaseUrl
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -46,6 +69,7 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            implementation(compose.materialIconsExtended)
 
             implementation(libs.androidx.navigation.compose)
             implementation(libs.koin.core)
@@ -68,6 +92,7 @@ kotlin {
             implementation(projects.feature.kyc)
             implementation(projects.feature.home)
             implementation(projects.feature.hostRide)
+            implementation(projects.feature.rideNow)
             implementation(projects.feature.activeRide)
             implementation(projects.feature.settings)
         }
@@ -92,6 +117,17 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         manifestPlaceholders["MAPS_API_KEY"] = resolvedMapsApiKey
+        buildConfigField("String", "API_BASE_URL", "\"$resolvedApiBaseUrl\"")
+    }
+
+    buildTypes {
+        getByName("release") {
+            buildConfigField("String", "API_BASE_URL", "\"$resolvedReleaseApiBaseUrl\"")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     packaging {

@@ -1,5 +1,8 @@
 package com.bikeride.core.maps
 
+import com.bikeride.core.model.MapLayer
+import platform.MapKit.MKMapTypeHybrid
+import platform.MapKit.MKMapTypeStandard
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -184,8 +187,12 @@ actual fun InteractiveRoutePickerMap(
     encodedPolyline: String,
     onMapTap: (GeoPoint) -> Unit,
     modifier: Modifier,
+    cameraFocus: GeoPoint?,
+    cameraFocusToken: Int,
 ) {
     val bridge = IosGoogleMapRegistry.interactivePickerBridge
+    val layer = LocalMapLayer.current
+    val focusedToken = remember { intArrayOf(0) }
     val latestOnMapTap = rememberUpdatedState(onMapTap)
     val routePoints = remember(encodedPolyline, start, destination, boardingPoints) {
         PolylineDecoder.decode(encodedPolyline).ifEmpty {
@@ -204,7 +211,7 @@ actual fun InteractiveRoutePickerMap(
             update = { view ->
                 bridge.updateView(
                     view = view,
-                    cameraCenter = cameraCenter,
+                    cameraCenter = cameraFocus ?: cameraCenter,
                     start = start,
                     destination = destination,
                     boardingPoints = boardingPoints,
@@ -230,6 +237,11 @@ actual fun InteractiveRoutePickerMap(
                 }
             },
             update = { mapView ->
+                mapView.applyMapLayer(layer)
+                if (cameraFocus != null && focusedToken[0] != cameraFocusToken) {
+                    focusedToken[0] = cameraFocusToken
+                    mapView.setCenterCoordinate(CLLocationCoordinate2DMake(cameraFocus.lat, cameraFocus.lng), animated = true)
+                }
                 mapView.removeAnnotations(mapView.annotations)
                 start?.let {
                     mapView.addAnnotation(
@@ -312,4 +324,75 @@ actual fun SearchAreaPickerMap(
             },
         )
     }
+}
+
+/** Static MapKit route thumbnail (start, stops, destination) fitted to the route. */
+@OptIn(ExperimentalForeignApi::class)
+@Composable
+actual fun RideRoutePreviewMap(
+    start: GeoPoint,
+    destination: GeoPoint,
+    boardingPoints: List<BoardingPoint>,
+    encodedPolyline: String,
+    modifier: Modifier,
+    compact: Boolean,
+) {
+    val points = remember(encodedPolyline, start, destination, boardingPoints) {
+        PolylineDecoder.decode(encodedPolyline).ifEmpty {
+            buildList {
+                add(start)
+                boardingPoints.forEach { add(GeoPoint(it.lat, it.lng)) }
+                add(destination)
+            }
+        }
+    }
+    UIKitView(
+        modifier = modifier,
+        factory = {
+            MKMapView().apply {
+                userInteractionEnabled = false
+                scrollEnabled = false
+                zoomEnabled = false
+                rotateEnabled = false
+                pitchEnabled = false
+            }
+        },
+        update = { mapView ->
+            mapView.removeAnnotations(mapView.annotations)
+            mapView.addAnnotation(MKPointAnnotation().apply {
+                setCoordinate(CLLocationCoordinate2DMake(start.lat, start.lng))
+                setTitle("Start")
+            })
+            if (!compact) boardingPoints.forEachIndexed { idx, bp ->
+                mapView.addAnnotation(MKPointAnnotation().apply {
+                    setCoordinate(CLLocationCoordinate2DMake(bp.lat, bp.lng))
+                    setTitle("Stop #${idx + 1}")
+                })
+            }
+            mapView.addAnnotation(MKPointAnnotation().apply {
+                setCoordinate(CLLocationCoordinate2DMake(destination.lat, destination.lng))
+                setTitle("Destination")
+            })
+            val north = points.maxOf { it.lat }
+            val south = points.minOf { it.lat }
+            val east = points.maxOf { it.lng }
+            val west = points.minOf { it.lng }
+            val spanMeters = (maxOf(north - south, east - west) * 111_000.0 * 1.5).coerceAtLeast(3_000.0)
+            mapView.setRegion(
+                MKCoordinateRegionMakeWithDistance(
+                    CLLocationCoordinate2DMake((north + south) / 2.0, (east + west) / 2.0),
+                    spanMeters,
+                    spanMeters,
+                ),
+                animated = false,
+            )
+        },
+    )
+}
+
+/** MapKit has no terrain style; satellite uses hybrid so road names stay visible. */
+@OptIn(ExperimentalForeignApi::class)
+internal fun MKMapView.applyMapLayer(layer: MapLayer) {
+    val type = if (layer == MapLayer.SATELLITE) MKMapTypeHybrid else MKMapTypeStandard
+    if (mapType != type) mapType = type
 }

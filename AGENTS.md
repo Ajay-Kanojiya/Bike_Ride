@@ -29,6 +29,7 @@ BikeRide/
     ├── kyc/              # Pluggable Govt-ID KYC gate (MVP bypassable via remote config)
     ├── home/             # Landing page: 30km discovery, Places search, filters, Ride detail, Favorites
     ├── host-ride/        # Host ride flow: route, mid-route boarding points (<=60% route), +20% ETA
+    ├── ride-now/         # On-the-spot trip: search → Start → live private ride, riders join via QR/code
     └── settings/         # App settings, KYC status, Sign Out
 ```
 

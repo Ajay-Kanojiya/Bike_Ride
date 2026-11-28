@@ -10,6 +10,7 @@ from app.models.enums import (
     ParticipantRole,
     ParticipantStatus,
     RideStatus,
+    RideVisibility,
     ScheduleMode,
 )
 
@@ -61,7 +62,22 @@ class CreateRideRequest(BaseModel):
     max_riders: int = Field(ge=2, le=100)
     gender_preference: GenderPreference
     join_mode: JoinMode = JoinMode.INSTANT
+    visibility: RideVisibility = RideVisibility.PUBLIC
+    invite_user_ids: list[uuid.UUID] = Field(default_factory=list, max_length=50)
     custom_estimated_duration_sec: int | None = Field(default=None, ge=300, le=604800)
+
+
+class RideNowRequest(BaseModel):
+    """On-the-spot trip: starts immediately from the host's location; riders join by QR/code only."""
+
+    start: PlaceInputSchema
+    destination: PlaceInputSchema
+    title: str | None = Field(default=None, min_length=3, max_length=160)
+    max_riders: int = Field(default=10, ge=2, le=100)
+
+
+class InviteRidersRequest(BaseModel):
+    user_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
 
 
 class JoinRideRequest(BaseModel):
@@ -73,22 +89,15 @@ class JoinByInviteRequest(BaseModel):
     boarding_point_id: uuid.UUID | None = None
 
 
-class LiveLocationUpdateRequest(BaseModel):
-    lat: float = Field(ge=-90.0, le=90.0)
-    lng: float = Field(ge=-180.0, le=180.0)
-    heading: float | None = Field(default=None, ge=0.0, le=360.0)
-    speed_mps: float | None = Field(default=None, ge=0.0, le=120.0)
+class LiveSessionResponse(BaseModel):
+    """Where the app reads/writes live location in Firebase Realtime Database for this ride."""
 
-
-class RiderLiveLocationResponse(BaseModel):
-    user_id: uuid.UUID
-    full_name: str
-    role: ParticipantRole
-    lat: float
-    lng: float
-    heading: float | None = None
-    speed_mps: float | None = None
-    updated_at: datetime
+    database_url: str
+    ride_key: str
+    members_path: str
+    riders_path: str
+    my_uid: str
+    my_rider_key: str
 
 
 class RideParticipantResponse(BaseModel):
@@ -104,7 +113,9 @@ class RideSummaryResponse(BaseModel):
     id: uuid.UUID
     host_id: uuid.UUID
     host_name: str
+    # Empty unless the viewer is the host or an approved member (prevents bypassing approval/privacy).
     invite_code: str
+    visibility: RideVisibility = RideVisibility.PUBLIC
     title: str
     start_address: str
     start_lat: float

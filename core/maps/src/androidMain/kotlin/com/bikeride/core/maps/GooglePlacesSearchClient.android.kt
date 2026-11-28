@@ -12,10 +12,10 @@ object AndroidMapsContextHolder {
 }
 
 /**
- * Free OpenStreetMap-backed place search client (Photon + Nominatim via backend proxy).
- * Requires zero paid API keys or billing accounts.
+ * Place search through our backend, which calls Google Places (keeps the API key off the phone,
+ * adds caching) and falls back to OpenStreetMap search if Google is unavailable.
  */
-private class FreeOsmPlacesSearchClient(
+private class BackendPlacesSearchClient(
     private val backendApi: BikeRideApi,
 ) : PlacesSearchClient {
 
@@ -42,4 +42,4 @@ private class FreeOsmPlacesSearchClient(
 }
 
 actual fun createPlatformPlacesSearchClient(fallbackApi: BikeRideApi): PlacesSearchClient =
-    FreeOsmPlacesSearchClient(fallbackApi)
+    BackendPlacesSearchClient(fallbackApi)

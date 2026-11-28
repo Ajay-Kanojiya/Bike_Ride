@@ -1,11 +1,13 @@
+import asyncio
 import logging
 import uuid
 
+from firebase_admin import messaging
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.security import _ensure_firebase_app
+from app.core.firebase import get_firebase_app
 from app.models.ride import Notification
 from app.models.user import DeviceToken
 
@@ -59,21 +61,17 @@ class NotificationService:
         body: str,
         data: dict[str, str],
     ) -> None:
-        if not self._settings.firebase_credentials_path:
-            logger.info("Push skipped (no Firebase credentials): [%s] %s -> %d devices", title, body, len(tokens))
-            return
-
-        if not _ensure_firebase_app(self._settings):
+        app = get_firebase_app(self._settings)
+        if app is None:
+            logger.info("Push skipped (no Firebase credentials): [%s] -> %d devices", title, len(tokens))
             return
 
         try:  # pragma: no cover - requires live Firebase project credentials
-            from firebase_admin import messaging
-
             message = messaging.MulticastMessage(
                 tokens=tokens,
                 notification=messaging.Notification(title=title, body=body),
                 data=data,
             )
-            messaging.send_each_for_multicast(message)
+            await asyncio.to_thread(messaging.send_each_for_multicast, message, app=app)
         except Exception as exc:
             logger.warning("Failed to dispatch FCM push: %s", exc)

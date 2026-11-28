@@ -1,0 +1,35 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rideMembers": {
+      "$rideKey": {
+        ".read": "auth != null && root.child('rideMembers').child($rideKey).child(auth.uid).exists()"
+      }
+    },
+
+    "liveRides": {
+      "$rideKey": {
+        "riders": {
+          ".read": "auth != null && root.child('rideMembers').child($rideKey).child(auth.uid).exists()",
+          "$riderKey": {
+            ".write": "auth != null && root.child('rideMembers').child($rideKey).child(auth.uid).child('key').val() === $riderKey",
+            ".validate": "newData.hasChildren(['lat', 'lng', 'ts'])",
+            "name": { ".validate": "newData.val() === root.child('rideMembers').child($rideKey).child(auth.uid).child('name').val()" },
+            "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
+            "lng": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
+            "hdg": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 360" },
+            "spd": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 120" },
+            "bat": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+            "net": { ".validate": "newData.isString() && newData.val().length <= 16" },
+            "sig": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4" },
+            "online": { ".validate": "newData.isBoolean()" },
+            "ts": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}

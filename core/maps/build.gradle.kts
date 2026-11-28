@@ -18,10 +18,11 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.google.maps.compose)
-            implementation(libs.google.places)
             implementation(libs.kotlinx.coroutines.play.services)
+            // OpenStreetMap renderer: automatic fallback when Google Maps isn't available.
             implementation(libs.osmdroid.android)
             implementation(libs.play.services.maps)
+            implementation(libs.play.services.code.scanner)
             implementation(libs.zxing.core)
         }
     }

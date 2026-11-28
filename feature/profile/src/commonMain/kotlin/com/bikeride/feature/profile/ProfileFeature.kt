@@ -1,24 +1,29 @@
 package com.bikeride.feature.profile
 
-import androidx.compose.foundation.BorderStroke
+import com.bikeride.core.designsystem.DenseTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,10 +35,12 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.rounded.TwoWheeler
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +55,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,11 +68,14 @@ import com.bikeride.core.common.MviViewModel
 import com.bikeride.core.designsystem.BikeRideTopBar
 import com.bikeride.core.designsystem.CenteredResponsiveColumn
 import com.bikeride.core.designsystem.ModernInputShape
+import com.bikeride.core.designsystem.PillShape
 import com.bikeride.core.designsystem.PrimaryCtaButton
 import com.bikeride.core.designsystem.ResponsiveScreenContainer
+import com.bikeride.core.designsystem.RiderAvatar
 import com.bikeride.core.designsystem.SectionCard
 import com.bikeride.core.designsystem.StatusBanner
 import com.bikeride.core.model.Gender
+import com.bikeride.core.model.MarkerIcon
 import com.bikeride.core.model.UserBike
 import com.bikeride.core.network.BikeDto
 import com.bikeride.core.network.BikeRideApi
@@ -252,7 +264,6 @@ fun ProfileRoute(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileScreen(
     state: ProfileUiState,
@@ -261,400 +272,377 @@ fun ProfileScreen(
     onBack: () -> Unit,
     onIntent: (ProfileIntent) -> Unit,
 ) {
+    // A failed save sets errorMessage; mirror the ViewModel rules so offending fields light up inline.
+    val showErrors = state.errorMessage != null
+    val errors = ProfileFieldErrors(
+        fullName = "Enter your full name".takeIf { showErrors && state.fullName.trim().length < 2 },
+        phone = "Phone number is required".takeIf { showErrors && state.phoneNumber.trim().length < 7 },
+        age = state.ageText.toIntOrNull().let { age ->
+            when {
+                age != null && age < 18 -> "You must be 18 or older"
+                showErrors && age == null -> "Enter your age"
+                else -> null
+            }
+        },
+        gender = "Select your gender".takeIf { showErrors && state.gender == null },
+        garage = "Add at least one bike".takeIf { showErrors && state.bikes.isEmpty() },
+    )
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BikeRideTopBar(
-                title = "Rider Profile",
-                subtitle = if (onboardingMode) "Complete your profile to start riding" else "Manage your details & garage",
+                title = if (onboardingMode) "Set up your profile" else "Profile",
+                subtitle = if (onboardingMode) "Required before hosting or joining rides" else null,
                 onBack = if (showBackButton) onBack else null,
             )
+        },
+        bottomBar = {
+            ProfileBottomBar {
+                state.errorMessage?.let { StatusBanner(message = it, isError = true) }
+                PrimaryCtaButton(
+                    text = if (onboardingMode) "Save & continue" else "Save",
+                    onClick = { onIntent(ProfileIntent.SaveProfile) },
+                    isLoading = state.isLoading,
+                    icon = Icons.Default.Check,
+                )
+            }
         },
     ) { padding ->
         ResponsiveScreenContainer(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .consumeWindowInsets(padding),
         ) { layout ->
             CenteredResponsiveColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding(),
-                maxContentWidth = 760.dp,
+                    .verticalScroll(rememberScrollState()),
+                maxContentWidth = 640.dp,
                 horizontalPadding = layout.horizontalPadding,
-                verticalSpacing = 16.dp,
+                verticalSpacing = 10.dp,
             ) {
-                // Rider Hero Identity Card
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            val initial = state.fullName.trim().firstOrNull()?.uppercaseChar()?.toString()
-                            if (initial != null) {
-                                Text(
-                                    text = initial,
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(28.dp),
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = state.fullName.ifBlank { "New Rider" },
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = buildString {
-                                    append(if (state.bikes.isEmpty()) "No bikes added yet" else "${state.bikes.size} bike${if (state.bikes.size == 1) "" else "s"} in garage")
-                                    state.ageText.toIntOrNull()?.let { append(" · $it yrs") }
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                ProfileHeader(state)
+                PersonalDetailsSection(state = state, errors = errors, onIntent = onIntent)
+                GarageSection(state = state, garageError = errors.garage, onIntent = onIntent)
+            }
+        }
+    }
+}
 
-                // Personal Information Section
-                SectionCard(
-                    title = "Personal Details",
-                    subtitle = "Fields marked * are required to host or join rides",
-                    icon = Icons.Default.Badge,
-                ) {
-                    if (layout.isWide) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = state.fullName,
-                                onValueChange = { onIntent(ProfileIntent.NameChanged(it)) },
-                                label = { Text("Full Name *") },
-                                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(2f),
-                            )
-                            OutlinedTextField(
-                                value = state.ageText,
-                                onValueChange = { onIntent(ProfileIntent.AgeChanged(it)) },
-                                label = { Text("Age (18+) *") },
-                                leadingIcon = { Icon(Icons.Default.Cake, contentDescription = null) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = state.phoneNumber,
-                                onValueChange = { onIntent(ProfileIntent.PhoneChanged(it)) },
-                                label = { Text("Phone Number *") },
-                                leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedTextField(
-                                value = state.email,
-                                onValueChange = { onIntent(ProfileIntent.EmailChanged(it)) },
-                                label = { Text("Email (Optional)") },
-                                leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    } else {
-                        OutlinedTextField(
-                            value = state.fullName,
-                            onValueChange = { onIntent(ProfileIntent.NameChanged(it)) },
-                            label = { Text("Full Name *") },
-                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                            shape = ModernInputShape,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = state.phoneNumber,
-                            onValueChange = { onIntent(ProfileIntent.PhoneChanged(it)) },
-                            label = { Text("Phone Number * (Mandatory)") },
-                            leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            shape = ModernInputShape,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = state.email,
-                            onValueChange = { onIntent(ProfileIntent.EmailChanged(it)) },
-                            label = { Text("Email (Optional)") },
-                            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            shape = ModernInputShape,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = state.ageText,
-                            onValueChange = { onIntent(ProfileIntent.AgeChanged(it)) },
-                            label = { Text("Age (18+) *") },
-                            leadingIcon = { Icon(Icons.Default.Cake, contentDescription = null) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            shape = ModernInputShape,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+@Immutable
+private data class ProfileFieldErrors(
+    val fullName: String?,
+    val phone: String?,
+    val age: String?,
+    val gender: String?,
+    val garage: String?,
+)
 
-                    Text(
-                        text = "Gender *",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+@Composable
+private fun ProfileHeader(state: ProfileUiState) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RiderAvatar(
+            name = state.fullName.ifBlank { "Rider" },
+            markerIcon = MarkerIcon.INITIALS,
+            markerColorHex = MarkerIcon.DEFAULT_COLOR_HEX,
+            size = 48.dp,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = state.fullName.ifBlank { "New rider" },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val bikes = when (state.bikes.size) {
+                0 -> "No bikes yet"
+                1 -> "1 bike"
+                else -> "${state.bikes.size} bikes"
+            }
+            Text(
+                text = "${state.phoneNumber.ifBlank { state.email.ifBlank { "Add your phone number" } }} · $bikes",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PersonalDetailsSection(
+    state: ProfileUiState,
+    errors: ProfileFieldErrors,
+    onIntent: (ProfileIntent) -> Unit,
+) {
+    SectionCard(
+        title = "Personal details",
+        subtitle = "* Required to host or join rides",
+        icon = Icons.Default.Badge,
+        contentPadding = 12.dp,
+        spacing = 8.dp,
+    ) {
+        ProfileTextField(
+            value = state.fullName,
+            onValueChange = { onIntent(ProfileIntent.NameChanged(it)) },
+            label = "Full name *",
+            icon = Icons.Default.Person,
+            error = errors.fullName,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                imeAction = ImeAction.Next,
+            ),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ProfileTextField(
+                value = state.phoneNumber,
+                onValueChange = { onIntent(ProfileIntent.PhoneChanged(it)) },
+                label = "Phone *",
+                icon = Icons.Default.Phone,
+                error = errors.phone,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
+                modifier = Modifier.weight(1.6f),
+            )
+            ProfileTextField(
+                value = state.ageText,
+                onValueChange = { onIntent(ProfileIntent.AgeChanged(it)) },
+                label = "Age 18+ *",
+                icon = Icons.Default.Cake,
+                error = errors.age,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        ProfileTextField(
+            value = state.email,
+            onValueChange = { onIntent(ProfileIntent.EmailChanged(it)) },
+            label = "Email (optional)",
+            icon = Icons.Default.Email,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Gender *",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Gender.entries.forEach { gender ->
+                    val selected = state.gender == gender
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onIntent(ProfileIntent.GenderSelected(gender)) },
+                        label = { Text(gender.displayName) },
+                        leadingIcon = if (selected) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                        } else {
+                            null
+                        },
+                        shape = PillShape,
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Gender.entries.forEach { gender ->
-                            val selected = state.gender == gender
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onIntent(ProfileIntent.GenderSelected(gender)) },
-                                label = { Text(gender.displayName) },
-                                leadingIcon = if (selected) {
-                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                } else {
-                                    null
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ),
-                            )
-                        }
+                }
+            }
+            errors.gender?.let { InlineError(it) }
+        }
+    }
+}
+
+@Composable
+private fun GarageSection(
+    state: ProfileUiState,
+    garageError: String?,
+    onIntent: (ProfileIntent) -> Unit,
+) {
+    SectionCard(
+        title = "Garage",
+        subtitle = "* Add at least one motorcycle",
+        icon = Icons.Rounded.TwoWheeler,
+        contentPadding = 12.dp,
+        spacing = 8.dp,
+    ) {
+        if (state.bikes.isEmpty()) {
+            Text(
+                text = "No bikes yet. Add your first one below.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Column {
+                state.bikes.forEachIndexed { index, bike ->
+                    BikeRow(bike = bike, onRemove = { onIntent(ProfileIntent.DeleteBike(bike.id)) })
+                    if (index < state.bikes.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
+            }
+        }
+        garageError?.let { InlineError(it) }
 
-                // Garage / Bikes Section
-                SectionCard(
-                    title = "Your Garage *",
-                    subtitle = "Add at least one motorcycle to ride with the pack",
-                    icon = Icons.Rounded.TwoWheeler,
-                ) {
-                    if (state.bikes.isEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "No bikes added yet. Enter your bike make & model below.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(14.dp),
-                            )
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            state.bikes.forEach { bike ->
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.weight(1f),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.TwoWheeler,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                            }
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "${bike.make} ${bike.model}",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                bike.engineCc?.let { cc ->
-                                                    Text(
-                                                        text = "${cc} cc",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        IconButton(onClick = { onIntent(ProfileIntent.DeleteBike(bike.id)) }) {
-                                            Icon(
-                                                imageVector = Icons.Default.DeleteOutline,
-                                                contentDescription = "Remove bike",
-                                                tint = MaterialTheme.colorScheme.error,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text("Add bike", style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ProfileTextField(
+                value = state.newBikeMake,
+                onValueChange = { onIntent(ProfileIntent.BikeMakeChanged(it)) },
+                label = "Make",
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            ProfileTextField(
+                value = state.newBikeModel,
+                onValueChange = { onIntent(ProfileIntent.BikeModelChanged(it)) },
+                label = "Model",
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next,
+                ),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ProfileTextField(
+                value = state.newBikeCc,
+                onValueChange = { onIntent(ProfileIntent.BikeCcChanged(it)) },
+                label = "Engine cc",
+                icon = Icons.Default.Speed,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onIntent(ProfileIntent.AddBike) }),
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalButton(
+                onClick = { onIntent(ProfileIntent.AddBike) },
+                enabled = !state.isLoading,
+                shape = PillShape,
+                modifier = Modifier.heightIn(min = 44.dp),
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Add", modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+    }
+}
 
-                    // Add Bike Inputs — responsive for compact vs wide viewports
-                    if (layout.isWide) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OutlinedTextField(
-                                value = state.newBikeMake,
-                                onValueChange = { onIntent(ProfileIntent.BikeMakeChanged(it)) },
-                                label = { Text("Make") },
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedTextField(
-                                value = state.newBikeModel,
-                                onValueChange = { onIntent(ProfileIntent.BikeModelChanged(it)) },
-                                label = { Text("Model") },
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedTextField(
-                                value = state.newBikeCc,
-                                onValueChange = { onIntent(ProfileIntent.BikeCcChanged(it)) },
-                                label = { Text("CC") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(0.7f),
-                            )
-                            FilledTonalButton(
-                                onClick = { onIntent(ProfileIntent.AddBike) },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.height(54.dp),
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Add")
-                            }
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedTextField(
-                                value = state.newBikeMake,
-                                onValueChange = { onIntent(ProfileIntent.BikeMakeChanged(it)) },
-                                label = { Text("Make") },
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedTextField(
-                                value = state.newBikeModel,
-                                onValueChange = { onIntent(ProfileIntent.BikeModelChanged(it)) },
-                                label = { Text("Model") },
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OutlinedTextField(
-                                value = state.newBikeCc,
-                                onValueChange = { onIntent(ProfileIntent.BikeCcChanged(it)) },
-                                label = { Text("Engine CC") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                shape = ModernInputShape,
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            FilledTonalButton(
-                                onClick = { onIntent(ProfileIntent.AddBike) },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.height(54.dp),
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Add Bike")
-                            }
-                        }
-                    }
-                }
-
-                state.errorMessage?.let { err ->
-                    StatusBanner(message = err, isError = true)
-                }
-
-                PrimaryCtaButton(
-                    text = if (onboardingMode) "Save Profile & Continue" else "Save Changes",
-                    onClick = { onIntent(ProfileIntent.SaveProfile) },
-                    isLoading = state.isLoading,
+@Composable
+private fun BikeRow(bike: UserBike, onRemove: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.TwoWheeler,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "${bike.make} ${bike.model}",
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            bike.engineCc?.let { cc ->
+                Text(
+                    text = "$cc cc",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        IconButton(onClick = onRemove) {
+            Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = "Remove ${bike.make} ${bike.model}",
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
 
-                Spacer(Modifier.height(12.dp))
+@Composable
+private fun ProfileTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    icon: ImageVector? = null,
+    error: String? = null,
+    helper: String? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    DenseTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = label,
+        leadingIcon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(20.dp)) } },
+        isError = error != null,
+        supportingText = error ?: helper,
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun InlineError(message: String) {
+    Text(
+        text = message,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+    )
+}
+
+/** Pinned action area that rides above the navigation bar (bottom or side) and the keyboard. */
+@Composable
+private fun ProfileBottomBar(content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = content,
+                )
             }
         }
     }

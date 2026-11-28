@@ -15,7 +15,10 @@ import com.bikeride.core.model.ParticipantStatus
 import com.bikeride.core.model.PlacePrediction
 import com.bikeride.core.model.RideSummary
 import com.bikeride.core.network.BikeRideApi
+import com.bikeride.core.datastore.AppPreferencesRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import com.bikeride.core.maps.routeProgressFraction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
@@ -30,19 +33,42 @@ class HomeViewModel(
     private val locationProvider: LocationProvider,
     private val placesClient: PlacesSearchClient,
     private val favoriteRideDao: FavoriteRideDao,
+    private val preferences: AppPreferencesRepository,
 ) : MviViewModel<HomeUiState, HomeIntent, HomeEffect>(HomeUiState()) {
 
     private var autocompleteJob: Job? = null
+    private var progressJob: Job? = null
     private var placesSessionToken: String = "sess-${Clock.System.now().toEpochMilliseconds()}"
+
+    private var exitedLiveRideIds: Set<String> = emptySet()
 
     init {
         loadInitialLocationAndRides()
+        viewModelScope.launch {
+            preferences.exitedLiveRideIds.collect { ids ->
+                exitedLiveRideIds = ids
+                applyExitedState()
+            }
+        }
+    }
+
+    private fun applyExitedState() {
+        val exited = currentState.activeRide?.id in exitedLiveRideIds
+        if (exited != currentState.hasExitedActiveRide) {
+            updateState { it.copy(hasExitedActiveRide = exited) }
+            trackActiveRideProgress()
+        }
     }
 
     override fun onIntent(intent: HomeIntent) {
         when (intent) {
+            HomeIntent.RefreshActiveRides -> {
+                fetchActiveRides()
+                // Silent re-sync on return (e.g. after deleting or starting a ride elsewhere).
+                if (currentState.searchCenter != null) fetchNearbyRides(showLoading = false)
+            }
             HomeIntent.Refresh -> {
-                if (currentState.activeTab == HomeFeedTab.NEARBY) fetchNearbyRides() else fetchFavorites()
+                if (currentState.activeTab == HomeFeedTab.FAVORITES) fetchFavorites() else fetchNearbyRides()
             }
             is HomeIntent.LocationPermissionResult -> {
                 if (intent.granted) {
@@ -51,7 +77,7 @@ class HomeViewModel(
                     updateState {
                         it.copy(
                             isLoading = false,
-                            errorMessage = "Location permission denied. Search or pick an area on the map.",
+                            errorMessage = "Location permission denied. Tap the location bar to choose an area.",
                         )
                     }
                 }
@@ -63,29 +89,47 @@ class HomeViewModel(
             is HomeIntent.SearchQueryChanged -> handleSearchQueryChanged(intent.query)
             is HomeIntent.SelectPrediction -> selectPrediction(intent.prediction)
             HomeIntent.UseCurrentLocation -> loadInitialLocationAndRides()
-            HomeIntent.OpenMapPicker -> updateState {
-                it.copy(
-                    isMapPickerOpen = true,
-                    pendingMapCenter = it.searchCenter ?: it.pendingMapCenter,
-                    pendingRadiusKm = it.radiusKm,
-                )
+            HomeIntent.OpenLocationSheet -> updateState {
+                it.copy(isLocationSheetOpen = true, pendingRadiusKm = it.radiusKm, searchQuery = "", predictions = emptyList())
             }
-            HomeIntent.DismissMapPicker -> updateState { it.copy(isMapPickerOpen = false) }
-            is HomeIntent.UpdateMapPickerCenter -> updateState { it.copy(pendingMapCenter = intent.point) }
-            is HomeIntent.UpdateMapPickerRadius -> updateState {
+            HomeIntent.DismissLocationSheet -> updateState { it.copy(isLocationSheetOpen = false, predictions = emptyList()) }
+            is HomeIntent.RadiusChanged -> updateState {
                 it.copy(pendingRadiusKm = intent.radiusKm.coerceIn(10, 150))
             }
-            HomeIntent.ApplyMapPicker -> applyMapPickerSelection()
+            HomeIntent.RadiusChangeFinished -> {
+                if (currentState.pendingRadiusKm != currentState.radiusKm) {
+                    updateState { it.copy(radiusKm = it.pendingRadiusKm) }
+                    fetchNearbyRides()
+                }
+            }
             HomeIntent.OpenInviteDialog -> updateState { it.copy(isInviteDialogOpen = true, inviteCodeInput = "") }
             HomeIntent.DismissInviteDialog -> updateState { it.copy(isInviteDialogOpen = false) }
             is HomeIntent.InviteCodeChanged -> updateState { it.copy(inviteCodeInput = intent.code) }
             HomeIntent.SubmitInviteCode -> joinByInviteCode()
-            is HomeIntent.SelectDatePreset -> {
-                val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
-                val end = today.plus(intent.preset.spanDays, DateTimeUnit.DAY)
-                updateState { it.copy(datePreset = intent.preset, startDate = today, endDate = end) }
-                fetchNearbyRides()
+            is HomeIntent.InviteQrScanned -> {
+                val code = InviteCode.parse(intent.rawText)
+                if (code == null) {
+                    updateState { it.copy(snackbarMessage = "That QR code isn't a BikeRide invite.") }
+                } else {
+                    updateState { it.copy(inviteCodeInput = code) }
+                    joinByInviteCode()
+                }
             }
+            is HomeIntent.ShowMessage -> updateState { it.copy(snackbarMessage = intent.message) }
+            is HomeIntent.RespondToInvitation -> respondToInvitation(intent.rideId, intent.accept)
+            is HomeIntent.RequestDeleteRide -> updateState { it.copy(pendingDeleteRide = intent.ride) }
+            HomeIntent.DismissDeleteRide -> updateState { it.copy(pendingDeleteRide = null) }
+            HomeIntent.ConfirmDeleteRide -> deleteHostedRide()
+            is HomeIntent.RequestExitRide -> updateState { it.copy(pendingExitRide = intent.ride) }
+            HomeIntent.DismissExitRide -> updateState { it.copy(pendingExitRide = null) }
+            HomeIntent.ConfirmExitRide -> exitActiveRide()
+            is HomeIntent.RejoinRide -> viewModelScope.launch {
+                preferences.setLiveRideExited(intent.ride.id, exited = false)
+                sendEffect(HomeEffect.OpenActiveRide(intent.ride.id))
+            }
+            is HomeIntent.RequestEndRide -> updateState { it.copy(pendingEndRide = intent.ride) }
+            HomeIntent.DismissEndRide -> updateState { it.copy(pendingEndRide = null) }
+            HomeIntent.ConfirmEndRide -> endActiveRide()
             is HomeIntent.SelectScopeFilter -> {
                 // UI-ready for post-MVP in-state / out-of-state enforcement
                 updateState { it.copy(rideScopeFilter = intent.scope) }
@@ -99,10 +143,12 @@ class HomeViewModel(
 
     private fun loadInitialLocationAndRides() {
         viewModelScope.launch {
-            updateState { it.copy(isLoading = true, errorMessage = null, selectedAreaLabel = "Current Location") }
+            updateState {
+                it.copy(isLoading = true, errorMessage = null, selectedAreaLabel = "Current Location", isLocationSheetOpen = false)
+            }
             when (val loc = locationProvider.getCurrentLocation()) {
                 is AppResult.Success -> {
-                    updateState { it.copy(searchCenter = loc.data, pendingMapCenter = loc.data) }
+                    updateState { it.copy(searchCenter = loc.data) }
                     fetchNearbyRides()
                     // Resolve user's current state & country in background to prioritize local autocomplete
                     when (val rev = api.reverseGeocode(loc.data.lat, loc.data.lng)) {
@@ -127,33 +173,6 @@ class HomeViewModel(
             }
             // Proactively prune expired local favorites on startup
             favoriteRideDao.pruneExpiredFavorites(Clock.System.now().toEpochMilliseconds())
-        }
-    }
-
-    private fun applyMapPickerSelection() {
-        val chosenPoint = currentState.pendingMapCenter
-        val chosenRadius = currentState.pendingRadiusKm
-        updateState {
-            it.copy(
-                isMapPickerOpen = false,
-                searchCenter = chosenPoint,
-                radiusKm = chosenRadius,
-                selectedAreaLabel = "Pinned Area",
-            )
-        }
-        fetchNearbyRides()
-        viewModelScope.launch {
-            when (val rev = api.reverseGeocode(chosenPoint.lat, chosenPoint.lng)) {
-                is AppResult.Success -> updateState {
-                    it.copy(
-                        selectedAreaLabel = rev.data.address.substringBefore(",").ifBlank { "Pinned Area" },
-                        searchQuery = rev.data.address,
-                        userState = rev.data.stateCode ?: it.userState,
-                        userCountry = rev.data.country ?: it.userCountry,
-                    )
-                }
-                is AppResult.Error -> Unit
-            }
         }
     }
 
@@ -188,6 +207,7 @@ class HomeViewModel(
                     searchQuery = prediction.primaryText,
                     selectedAreaLabel = prediction.primaryText,
                     predictions = emptyList(),
+                    isLocationSheetOpen = false,
                     isLoading = true,
                 )
             }
@@ -209,11 +229,17 @@ class HomeViewModel(
         }
     }
 
-    private fun fetchNearbyRides() {
+    private fun fetchNearbyRides(showLoading: Boolean = true) {
         val center = currentState.searchCenter ?: return
-        val (startIso, endIso) = currentState.startDate.toRangeIsoBounds(currentState.endDate)
+        val today = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
+        val (startIso, endIso) = today.toRangeIsoBounds(today.plus(UPCOMING_RIDES_WINDOW_DAYS, DateTimeUnit.DAY))
         viewModelScope.launch {
-            updateState { it.copy(isLoading = true, errorMessage = null) }
+            (api.discoverLiveRides(center.lat, center.lng, currentState.radiusKm) as? AppResult.Success)?.data?.let { live ->
+                updateState { it.copy(liveRides = live) }
+            }
+        }
+        viewModelScope.launch {
+            if (showLoading) updateState { it.copy(isLoading = true, errorMessage = null) }
             when (
                 val res = api.discoverNearbyRides(
                     lat = center.lat,
@@ -228,6 +254,134 @@ class HomeViewModel(
                     updateState { it.copy(nearbyRides = res.data, isLoading = false) }
                 }
                 is AppResult.Error -> updateState { it.copy(isLoading = false, errorMessage = res.error.message) }
+            }
+        }
+    }
+
+    private fun fetchActiveRides() {
+        viewModelScope.launch {
+            (api.getMyActiveRides() as? AppResult.Success)?.data?.let { rides ->
+                val live = rides.firstOrNull()
+                preferences.retainExitedLiveRides(rides.mapTo(mutableSetOf()) { it.id })
+                updateState {
+                    it.copy(
+                        activeRide = live,
+                        hasExitedActiveRide = live?.id in exitedLiveRideIds,
+                        activeRideProgress = it.activeRideProgress.takeIf { _ -> live?.id == it.activeRide?.id },
+                    )
+                }
+                trackActiveRideProgress()
+            }
+        }
+        viewModelScope.launch {
+            (api.getMyInvitations() as? AppResult.Success)?.data?.let { invites ->
+                updateState { it.copy(invitations = invites) }
+            }
+        }
+    }
+
+    /** While a ride is in progress, refresh my position along its route every 15 s for the Home card. */
+    private fun trackActiveRideProgress() {
+        progressJob?.cancel()
+        if (currentState.activeRide == null || currentState.hasExitedActiveRide) {
+            updateState { it.copy(activeRideProgress = null) }
+            return
+        }
+        progressJob = viewModelScope.launch {
+            while (isActive) {
+                val ride = currentState.activeRide ?: break
+                (locationProvider.getCurrentLocation() as? AppResult.Success)?.data?.let { here ->
+                    val progress = routeProgressFraction(ride.encodedPolyline, here)
+                    updateState {
+                        it.copy(activeRideProgress = progress ?: it.activeRideProgress, isOffActiveRoute = progress == null)
+                    }
+                }
+                delay(ACTIVE_RIDE_PROGRESS_INTERVAL_MS)
+            }
+        }
+    }
+
+    /** Rider steps out of the live ride but stays a member; it moves to "Live now" with Rejoin. */
+    private fun exitActiveRide() {
+        val ride = currentState.pendingExitRide ?: return
+        viewModelScope.launch {
+            updateState { it.copy(pendingExitRide = null) }
+            preferences.setLiveRideExited(ride.id, exited = true)
+            updateState { it.copy(snackbarMessage = "You exited '${ride.title}'. Rejoin anytime from Live now.") }
+        }
+    }
+
+    /** Host ends the live ride for everyone (marks it completed and clears the live map). */
+    private fun endActiveRide() {
+        val ride = currentState.pendingEndRide ?: return
+        updateState { it.copy(pendingEndRide = null) }
+        finishActiveRide(ride, "'${ride.title}' ended.") { api.completeRide(ride.id) }
+    }
+
+    private fun finishActiveRide(ride: RideSummary, doneMessage: String, call: suspend () -> AppResult<*>) {
+        if (currentState.isUpdatingActiveRide) return
+        viewModelScope.launch {
+            updateState { it.copy(isUpdatingActiveRide = true) }
+            when (val res = call()) {
+                is AppResult.Success -> {
+                    clearActiveRide(ride.id)
+                    updateState { it.copy(isUpdatingActiveRide = false, snackbarMessage = doneMessage) }
+                    fetchActiveRides()
+                }
+                is AppResult.Error -> updateState { it.copy(isUpdatingActiveRide = false, snackbarMessage = res.error.message) }
+            }
+        }
+    }
+
+    private fun clearActiveRide(rideId: String) {
+        if (currentState.activeRide?.id != rideId) return
+        progressJob?.cancel()
+        updateState { it.copy(activeRide = null, activeRideProgress = null, isOffActiveRoute = false) }
+    }
+
+    private fun deleteHostedRide() {
+        val ride = currentState.pendingDeleteRide ?: return
+        viewModelScope.launch {
+            updateState { it.copy(pendingDeleteRide = null) }
+            when (val res = api.deleteRide(ride.id)) {
+                is AppResult.Success -> {
+                    clearActiveRide(ride.id)
+                    updateState {
+                        it.copy(
+                            nearbyRides = it.nearbyRides.filterNot { r -> r.id == ride.id },
+                            favoriteRides = it.favoriteRides.filterNot { r -> r.id == ride.id },
+                            snackbarMessage = "Ride deleted. Riders who joined were notified.",
+                        )
+                    }
+                }
+                is AppResult.Error -> updateState { it.copy(snackbarMessage = res.error.message) }
+            }
+        }
+    }
+
+    private fun respondToInvitation(rideId: String, accept: Boolean) {
+        viewModelScope.launch {
+            updateState { it.copy(respondingInvitationId = rideId) }
+            when (val res = api.respondToInvitation(rideId, accept)) {
+                is AppResult.Success -> {
+                    updateState {
+                        it.copy(
+                            respondingInvitationId = null,
+                            invitations = it.invitations.filterNot { ride -> ride.id == rideId },
+                            snackbarMessage = if (accept) "You're in! Your spot is confirmed." else "Invitation declined.",
+                        )
+                    }
+                    if (accept) fetchNearbyRides(showLoading = false)
+                }
+                is AppResult.Error -> {
+                    updateState { it.copy(respondingInvitationId = null) }
+                    if (res.error is AppError.KycRequired) {
+                        sendEffect(HomeEffect.RequireKycVerification)
+                    } else {
+                        updateState { it.copy(snackbarMessage = res.error.message) }
+                        fetchActiveRides()
+                    }
+                }
             }
         }
     }
@@ -311,9 +465,9 @@ class HomeViewModel(
     }
 
     private fun joinByInviteCode() {
-        val code = currentState.inviteCodeInput.trim()
-        if (code.length < 4) {
-            updateState { it.copy(snackbarMessage = "Enter a valid invite code or QR link.") }
+        val code = InviteCode.parse(currentState.inviteCodeInput)
+        if (code == null) {
+            updateState { it.copy(snackbarMessage = "Enter a valid invite code (e.g. BR8K4M2P).") }
             return
         }
         viewModelScope.launch {
@@ -347,6 +501,8 @@ class RideDetailViewModel(
             is RideDetailIntent.ApproveRequest -> reviewRequest(intent.riderUserId, approve = true)
             is RideDetailIntent.DeclineRequest -> reviewRequest(intent.riderUserId, approve = false)
             RideDetailIntent.ToggleFavorite -> toggleFavorite()
+            RideDetailIntent.DeleteRide -> deleteRide()
+            is RideDetailIntent.RespondToInvitation -> respondToInvitation(intent.accept)
         }
     }
 
@@ -393,6 +549,40 @@ class RideDetailViewModel(
         }
     }
 
+    private fun respondToInvitation(accept: Boolean) {
+        val rideId = currentState.detail?.summary?.id ?: return
+        viewModelScope.launch {
+            updateState { it.copy(isMutating = true, errorMessage = null) }
+            when (val res = api.respondToInvitation(rideId, accept)) {
+                is AppResult.Success -> updateState {
+                    it.copy(
+                        detail = res.data,
+                        isMutating = false,
+                        infoMessage = if (accept) "You're in! Your spot is confirmed." else "Invitation declined.",
+                    )
+                }
+                is AppResult.Error -> {
+                    updateState { it.copy(isMutating = false, errorMessage = res.error.message) }
+                    if (res.error is AppError.KycRequired) sendEffect(RideDetailEffect.RequireKycVerification)
+                }
+            }
+        }
+    }
+
+    private fun deleteRide() {
+        val rideId = currentState.detail?.summary?.id ?: return
+        viewModelScope.launch {
+            updateState { it.copy(isMutating = true, errorMessage = null) }
+            when (val res = api.deleteRide(rideId)) {
+                is AppResult.Success -> {
+                    updateState { it.copy(isMutating = false) }
+                    sendEffect(RideDetailEffect.RideDeleted)
+                }
+                is AppResult.Error -> updateState { it.copy(isMutating = false, errorMessage = res.error.message) }
+            }
+        }
+    }
+
     private fun reviewRequest(riderUserId: String, approve: Boolean) {
         val rideId = currentState.detail?.summary?.id ?: return
         viewModelScope.launch {
@@ -418,3 +608,5 @@ class RideDetailViewModel(
         }
     }
 }
+
+private const val ACTIVE_RIDE_PROGRESS_INTERVAL_MS = 15_000L

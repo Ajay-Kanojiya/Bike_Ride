@@ -7,50 +7,60 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.bikeride.core.model.BoardingPoint
 import com.bikeride.core.model.GeoPoint
 import com.bikeride.core.model.ParticipantRole
 import com.bikeride.core.model.RiderLiveLocation
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.maps.android.compose.CameraMoveStartedReason
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.Polyline
+import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
-import org.osmdroid.util.GeoPoint as OsmGeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker as OsmMarker
-import org.osmdroid.views.overlay.Polyline as OsmPolyline
 
-private val RiderPalette = intArrayOf(
-    AndroidColor.rgb(26, 115, 232), // Blue
-    AndroidColor.rgb(15, 157, 88),  // Green
-    AndroidColor.rgb(147, 52, 230), // Vivid Purple
-    AndroidColor.rgb(0, 151, 167),  // Deep Cyan
-    AndroidColor.rgb(233, 30, 99),  // Magenta
-    AndroidColor.rgb(244, 81, 30),  // Deep Orange
-)
+private const val DEFAULT_NAV_ZOOM = 17.5f
+private const val NAV_TILT = 45f
+private const val NAV_CAMERA_ANIMATION_MS = 900
+/** Navigation keeps the rider in the lower part of the screen so more road ahead is visible. */
+private const val NAV_PUCK_TOP_PADDING_FRACTION = 0.45f
 
-private fun riderColorInt(rider: RiderLiveLocation): Int {
-    if (rider.role == ParticipantRole.HOST) return AndroidColor.rgb(224, 79, 22)
-    val idx = (rider.userId.hashCode() and 0x7fffffff) % RiderPalette.size
-    return RiderPalette[idx]
-}
+/** Rider's chosen marker colour (falls back to Google blue for malformed values). */
+internal fun riderColorInt(rider: RiderLiveLocation): Int =
+    runCatching { AndroidColor.parseColor(rider.markerColorHex) }.getOrDefault(AndroidColor.rgb(26, 115, 232))
 
-private fun bearingDegrees(fromLat: Double, fromLng: Double, toLat: Double, toLng: Double): Float {
+/** Emoji glyph for the rider's chosen icon, or their initial for INITIALS. */
+internal fun riderBadgeLabel(rider: RiderLiveLocation): String =
+    rider.markerIcon.glyph.ifBlank { rider.fullName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "R" }
+
+internal fun bearingDegrees(fromLat: Double, fromLng: Double, toLat: Double, toLng: Double): Float {
     val lat1 = Math.toRadians(fromLat)
     val lat2 = Math.toRadians(toLat)
     val dLng = Math.toRadians(toLng - fromLng)
@@ -62,12 +72,12 @@ private fun bearingDegrees(fromLat: Double, fromLng: Double, toLat: Double, toLn
 /**
  * Draws a crisp custom rider marker showing:
  * - A rotated directional pointer cone aligned to the rider's individual heading
- * - A colored circular badge with the rider's First Initial
- * - A compact dark speedometer pill (`XX km/h`) underneath
+ * - A badge in the rider's chosen colour with their chosen icon (or initial)
+ * - A compact dark speed pill (`XX km/h` / `XX mph`) underneath
  */
-private fun buildRiderMarkerBitmap(
-    initial: Char,
-    speedKmh: Int,
+internal fun buildRiderMarkerBitmap(
+    label: String,
+    speedLabel: String,
     headingDegrees: Float,
     badgeColor: Int,
 ): Bitmap {
@@ -114,18 +124,17 @@ private fun buildRiderMarkerBitmap(
     }
     canvas.drawCircle(cx, cy, radius, fillPaint)
 
-    // 3. Rider's First Letter
+    // 3. Rider's icon glyph or first letter
     val letterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = AndroidColor.WHITE
-        textSize = 44f
+        textSize = if (label.length == 1 && label[0].isLetterOrDigit()) 44f else 40f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
     val textY = cy - (letterPaint.descent() + letterPaint.ascent()) / 2f
-    canvas.drawText(initial.toString(), cx, textY, letterPaint)
+    canvas.drawText(label, cx, textY, letterPaint)
 
-    // 4. Speed pill underneath (`48 km/h`)
-    val speedLabel = "$speedKmh km/h"
+    // 4. Speed pill underneath
     val speedTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = AndroidColor.WHITE
         textSize = 24f
@@ -147,10 +156,11 @@ private fun buildRiderMarkerBitmap(
 }
 
 /**
- * Free OpenStreetMap + CARTO Voyager live group ride & turn-by-turn navigation map.
+ * Live group ride & turn-by-turn map on Google Maps: group route, my route ahead, every rider's
+ * badge (heading, colour, speed), live traffic, and a Google-style tilted navigation camera.
  */
 @Composable
-actual fun LiveGroupRideMap(
+internal fun GoogleLiveGroupRideMap(
     start: GeoPoint,
     destination: GeoPoint,
     boardingPoints: List<BoardingPoint>,
@@ -163,7 +173,11 @@ actual fun LiveGroupRideMap(
     isNavigationMode: Boolean,
     followMyLocation: Boolean,
     modifier: Modifier,
+    useMph: Boolean,
+    navigationZoom: Double?,
+    onUserPan: () -> Unit,
 ) {
+    val icons = rememberMarkerIcons()
     val groupRoutePoints = remember(encodedPolyline, start, destination, boardingPoints) {
         PolylineDecoder.decode(encodedPolyline).ifEmpty {
             buildList {
@@ -171,126 +185,111 @@ actual fun LiveGroupRideMap(
                 boardingPoints.forEach { add(GeoPoint(it.lat, it.lng)) }
                 add(destination)
             }
-        }
+        }.map { it.toLatLng() }
     }
     val personalRoutePoints = remember(personalRoutePolyline, myLocation, destination) {
         PolylineDecoder.decode(personalRoutePolyline).ifEmpty {
             if (myLocation != null) listOf(myLocation, destination) else emptyList()
-        }
+        }.map { it.toLatLng() }
     }
-
-    val context = LocalContext.current
+    val latestOnUserPan = rememberUpdatedState(onUserPan)
     val initialCenter = myLocation ?: liveRiders.firstOrNull()?.let { GeoPoint(it.lat, it.lng) } ?: start
-    val mapView = remember(context) {
-        ensureOsmConfigured(context)
-        MapView(context).apply {
-            setTileSource(FreeOsmTileSource)
-            isTilesScaledToDpi = true
-            setMultiTouchControls(true)
-            controller.setZoom(if (isNavigationMode) 17.5 else 13.5)
-            controller.setCenter(OsmGeoPoint(initialCenter.lat, initialCenter.lng))
+    val cameraState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(initialCenter.toLatLng(), if (isNavigationMode) DEFAULT_NAV_ZOOM else 13.5f)
+    }
+    var mapLoaded by remember { mutableStateOf(false) }
+    GoogleLoadWatchdog(mapLoaded)
+
+    // A drag/pinch by the rider stops auto-follow so they can look around ("Re-center" brings it back).
+    LaunchedEffect(cameraState.isMoving) {
+        if (cameraState.isMoving && cameraState.cameraMoveStartedReason == CameraMoveStartedReason.GESTURE) {
+            latestOnUserPan.value()
         }
     }
 
-    DisposableEffect(mapView) {
-        mapView.onResume()
-        onDispose {
-            mapView.onPause()
+    LaunchedEffect(mapLoaded, focusOverride, followMyLocation, myLocation, myHeadingDegrees, isNavigationMode, navigationZoom) {
+        if (!mapLoaded) return@LaunchedEffect
+        val target = when {
+            focusOverride != null -> CameraPosition(focusOverride.toLatLng(), 16f, 0f, 0f)
+            followMyLocation && myLocation != null && isNavigationMode ->
+                CameraPosition(myLocation.toLatLng(), navigationZoom?.toFloat() ?: DEFAULT_NAV_ZOOM, NAV_TILT, myHeadingDegrees)
+            followMyLocation && myLocation != null -> CameraPosition(myLocation.toLatLng(), 14.5f, 0f, 0f)
+            else -> return@LaunchedEffect
         }
+        runCatching { cameraState.animate(CameraUpdateFactory.newCameraPosition(target), NAV_CAMERA_ANIMATION_MS) }
     }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { mapView },
-        update = { view ->
-            view.overlays.clear()
-
+    BoxWithConstraints(modifier = modifier) {
+        val topPadding = if (isNavigationMode && followMyLocation && focusOverride == null) {
+            maxHeight * NAV_PUCK_TOP_PADDING_FRACTION
+        } else {
+            0.dp
+        }
+        GoogleMap(
+            modifier = Modifier.fillMaxSize(),
+            cameraPositionState = cameraState,
+            properties = rememberMapProperties(showTraffic = true),
+            uiSettings = MapUiSettings(
+                zoomControlsEnabled = false,
+                mapToolbarEnabled = false,
+                myLocationButtonEnabled = false,
+                compassEnabled = !isNavigationMode,
+            ),
+            contentPadding = PaddingValues(top = topPadding),
+            onMapLoaded = { mapLoaded = true },
+        ) {
             if (groupRoutePoints.size >= 2) {
-                val border = OsmPolyline(view).apply {
-                    setPoints(groupRoutePoints.map { OsmGeoPoint(it.lat, it.lng) })
-                    outlinePaint.color = AndroidColor.argb(120, 13, 71, 161)
-                    outlinePaint.strokeWidth = 18f
-                }
-                val ribbon = OsmPolyline(view).apply {
-                    setPoints(groupRoutePoints.map { OsmGeoPoint(it.lat, it.lng) })
-                    outlinePaint.color = AndroidColor.argb(170, 26, 115, 232)
-                    outlinePaint.strokeWidth = 12f
-                }
-                view.overlays.add(border)
-                view.overlays.add(ribbon)
+                Polyline(points = groupRoutePoints, color = RouteCasing.copy(alpha = 0.45f), width = 18f, zIndex = 1f)
+                Polyline(points = groupRoutePoints, color = RouteBlue.copy(alpha = 0.65f), width = 12f, zIndex = 2f)
             }
-
             if (personalRoutePoints.size >= 2) {
-                val border = OsmPolyline(view).apply {
-                    setPoints(personalRoutePoints.map { OsmGeoPoint(it.lat, it.lng) })
-                    outlinePaint.color = AndroidColor.rgb(13, 71, 161)
-                    outlinePaint.strokeWidth = 22f
-                }
-                val ribbon = OsmPolyline(view).apply {
-                    setPoints(personalRoutePoints.map { OsmGeoPoint(it.lat, it.lng) })
-                    outlinePaint.color = AndroidColor.rgb(26, 115, 232)
-                    outlinePaint.strokeWidth = 15f
-                }
-                view.overlays.add(border)
-                view.overlays.add(ribbon)
+                Polyline(points = personalRoutePoints, color = RouteCasing, width = 22f, zIndex = 3f)
+                Polyline(points = personalRoutePoints, color = RouteBlue, width = 15f, zIndex = 4f)
             }
-
-            val startMarker = OsmMarker(view).apply {
-                position = OsmGeoPoint(start.lat, start.lng)
-                title = "Start"
-                setAnchor(OsmMarker.ANCHOR_CENTER, OsmMarker.ANCHOR_BOTTOM)
-            }
-            view.overlays.add(startMarker)
-
             boardingPoints.forEachIndexed { idx, bp ->
-                val stopMarker = OsmMarker(view).apply {
-                    position = OsmGeoPoint(bp.lat, bp.lng)
-                    title = "Stop #${idx + 1}: ${bp.address}"
-                    setAnchor(OsmMarker.ANCHOR_CENTER, OsmMarker.ANCHOR_BOTTOM)
-                }
-                view.overlays.add(stopMarker)
-            }
-
-            val destMarker = OsmMarker(view).apply {
-                position = OsmGeoPoint(destination.lat, destination.lng)
-                title = "Destination"
-                setAnchor(OsmMarker.ANCHOR_CENTER, OsmMarker.ANCHOR_BOTTOM)
-            }
-            view.overlays.add(destMarker)
-
-            liveRiders.forEach { rider ->
-                val heading = rider.heading?.toFloat()
-                    ?: bearingDegrees(rider.lat, rider.lng, destination.lat, destination.lng)
-                val speedKmh = ((rider.speedMps ?: 0.0) * 3.6).toInt().coerceAtLeast(0)
-                val initial = rider.fullName.trim().firstOrNull()?.uppercaseChar() ?: 'R'
-                val bmp = buildRiderMarkerBitmap(
-                    initial = initial,
-                    speedKmh = speedKmh,
-                    headingDegrees = heading,
-                    badgeColor = riderColorInt(rider),
+                Marker(
+                    state = MarkerState(GeoPoint(bp.lat, bp.lng).toLatLng()),
+                    icon = icons.stop,
+                    title = "Stop #${idx + 1}",
+                    snippet = bp.address,
+                    anchor = Offset(0.5f, 1f),
                 )
-                val riderMarker = OsmMarker(view).apply {
-                    position = OsmGeoPoint(rider.lat, rider.lng)
-                    title = "${rider.fullName} (${if (rider.role == ParticipantRole.HOST) "Host" else "Rider"})"
-                    snippet = "$speedKmh km/h · Heading ${heading.toInt()}°"
-                    icon = BitmapDrawable(view.resources, bmp)
-                    setAnchor(0.5f, 0.42f)
-                }
-                view.overlays.add(riderMarker)
             }
-
-            if (focusOverride != null) {
-                view.mapOrientation = 0f
-                view.controller.setZoom(16.0)
-                view.controller.animateTo(OsmGeoPoint(focusOverride.lat, focusOverride.lng))
-            } else if (followMyLocation && myLocation != null) {
-                view.mapOrientation = if (isNavigationMode) -myHeadingDegrees else 0f
-                view.controller.setZoom(if (isNavigationMode) 17.5 else 14.5)
-                view.controller.animateTo(OsmGeoPoint(myLocation.lat, myLocation.lng))
+            Marker(state = MarkerState(start.toLatLng()), icon = icons.start, title = "Start", anchor = Offset(0.5f, 1f))
+            Marker(
+                state = MarkerState(destination.toLatLng()),
+                icon = icons.destination,
+                title = "Destination",
+                anchor = Offset(0.5f, 1f),
+            )
+            liveRiders.forEach { rider ->
+                key(rider.userId) { RiderMarker(rider, destination, useMph) }
             }
+        }
+    }
+}
 
-            view.invalidate()
-        },
+@Composable
+private fun RiderMarker(rider: RiderLiveLocation, destination: GeoPoint, useMph: Boolean) {
+    val heading = rider.heading?.toFloat() ?: bearingDegrees(rider.lat, rider.lng, destination.lat, destination.lng)
+    val mps = (rider.speedMps ?: 0.0).coerceAtLeast(0.0)
+    val speedText = if (useMph) "${(mps * 2.236936).toInt()} mph" else "${(mps * 3.6).toInt()} km/h"
+    // Heading rounded to 5° so the bitmap is only redrawn when the arrow visibly turns.
+    val headingBucket = ((heading / 5f).roundToInt() * 5) % 360
+    val label = riderBadgeLabel(rider)
+    val color = riderColorInt(rider)
+    val icon = remember(label, speedText, headingBucket, color) {
+        buildRiderMarkerBitmap(label, speedText, headingBucket.toFloat(), color).toDescriptor()
+    }
+    val markerState = remember { MarkerState(GeoPoint(rider.lat, rider.lng).toLatLng()) }
+    markerState.position = GeoPoint(rider.lat, rider.lng).toLatLng()
+    Marker(
+        state = markerState,
+        icon = icon,
+        title = "${rider.fullName} (${if (rider.role == ParticipantRole.HOST) "Host" else "Rider"})",
+        snippet = "$speedText · Heading ${heading.toInt()}°",
+        anchor = Offset(0.5f, 0.42f),
+        zIndex = 10f,
     )
 }
 

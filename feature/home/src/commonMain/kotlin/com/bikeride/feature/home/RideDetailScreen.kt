@@ -54,6 +54,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.bikeride.core.model.RideSummary
+import com.bikeride.core.maps.rememberShareTextLauncher
+import com.bikeride.core.common.IsoTime
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Mail
+import com.bikeride.core.model.RideVisibility
+import androidx.compose.foundation.layout.heightIn
+import com.bikeride.core.model.RideStatus
+import androidx.compose.material.icons.filled.Lock
+import com.bikeride.core.designsystem.PillShape
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -83,14 +94,18 @@ fun RideDetailRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showCancelConfirm by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var showInviteQr by remember { mutableStateOf(false) }
 
     LaunchedEffect(rideId) {
         viewModel.onIntent(RideDetailIntent.Load(rideId))
     }
     LaunchedEffect(viewModel) {
-        viewModel.effects.collect {
-            if (it is RideDetailEffect.RequireKycVerification) onRequireKyc()
+        viewModel.effects.collect { effect ->
+            when (effect) {
+                RideDetailEffect.RequireKycVerification -> onRequireKyc()
+                RideDetailEffect.RideDeleted -> onBack()
+            }
         }
     }
 
@@ -125,6 +140,37 @@ fun RideDetailRoute(
             },
             confirmButton = {
                 TextButton(onClick = { showInviteQr = false }) { Text("Done") }
+            },
+        )
+    }
+
+    if (showDeleteConfirm && summary != null) {
+        val riderCount = (summary.currentRidersCount - 1).coerceAtLeast(0)
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Delete this ride?") },
+            text = {
+                Text(
+                    if (riderCount > 0) {
+                        "'${summary.title}' will be cancelled and removed. $riderCount rider(s) who joined or requested will be notified."
+                    } else {
+                        "'${summary.title}' will be cancelled and removed from Explore."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        viewModel.onIntent(RideDetailIntent.DeleteRide)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = PillShape,
+                ) { Text("Delete ride") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Keep ride") }
             },
         )
     }
@@ -239,6 +285,7 @@ fun RideDetailRoute(
                             onOpenLiveMap = onOpenLiveMap,
                             onShowInviteQr = { showInviteQr = true },
                             onRequestCancel = { showCancelConfirm = true },
+                            onRequestDelete = { showDeleteConfirm = true },
                         )
                     }
                 }
@@ -280,6 +327,7 @@ fun RideDetailRoute(
                             onOpenLiveMap = onOpenLiveMap,
                             onShowInviteQr = { showInviteQr = true },
                             onRequestCancel = { showCancelConfirm = true },
+                            onRequestDelete = { showDeleteConfirm = true },
                         )
 
                         Spacer(Modifier.height(12.dp))
@@ -299,13 +347,19 @@ private fun RideDetailBody(
     onOpenLiveMap: (String) -> Unit,
     onShowInviteQr: () -> Unit,
     onRequestCancel: () -> Unit,
+    onRequestDelete: () -> Unit,
 ) {
     val ride = detail.summary
+
+    if (ride.visibility == RideVisibility.PRIVATE) PrivateRideNotice(isHost = ride.isViewerHost)
 
     // Route & Metrics Section
     SectionCard(
         title = "Route & Schedule",
-        subtitle = "${ride.genderPreference.displayName} · ${ride.joinMode.label}",
+        subtitle = listOfNotNull(
+            ride.genderPreference.displayName,
+            if (ride.visibility == RideVisibility.PRIVATE) "Private · invite only" else ride.joinMode.label,
+        ).joinToString(" · "),
         icon = Icons.Default.Route,
     ) {
         Surface(
@@ -472,6 +526,25 @@ private fun RideDetailBody(
         }
     }
 
+    if (ride.isViewerHost) {
+        val invited = detail.participants.filter { it.status == ParticipantStatus.INVITED }
+        if (invited.isNotEmpty()) {
+            SectionCard(
+                title = "Invited · waiting (${invited.size})",
+                subtitle = "Spots are held until they accept, decline or the invite expires",
+                icon = Icons.Default.Mail,
+            ) {
+                invited.forEach { rider ->
+                    Text(
+                        "• ${rider.fullName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
     state.errorMessage?.let { StatusBanner(message = it, isError = true) }
     state.infoMessage?.let { StatusBanner(message = it, isError = false) }
 
@@ -496,10 +569,56 @@ private fun RideDetailBody(
             ) {
                 Icon(Icons.Default.QrCode2, contentDescription = "Invite QR")
             }
+            if (ride.inviteCode.isNotBlank()) {
+                val share = rememberShareTextLauncher()
+                OutlinedButton(
+                    onClick = { share(inviteShareText(ride)) },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.height(54.dp),
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = "Share invite link")
+                }
+            }
         }
     }
 
-    if (!ride.isViewerHost) {
+    if (ride.isViewerHost && ride.status.isDeletable()) {
+        OutlinedButton(
+            onClick = onRequestDelete,
+            enabled = !state.isMutating,
+            shape = PillShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Delete ride", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+
+    if (!ride.isViewerHost && ride.viewerParticipationStatus == ParticipantStatus.INVITED) {
+        SectionCard(
+            title = "You're invited",
+            subtitle = "${ride.hostName} saved a spot for you",
+            icon = Icons.Default.Mail,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { onIntent(RideDetailIntent.RespondToInvitation(accept = false)) },
+                    enabled = !state.isMutating,
+                    shape = PillShape,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { Text("Decline") }
+                Button(
+                    onClick = { onIntent(RideDetailIntent.RespondToInvitation(accept = true)) },
+                    enabled = !state.isMutating,
+                    shape = PillShape,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { Text("Accept") }
+            }
+        }
+    } else if (!ride.isViewerHost) {
         val active = ride.viewerParticipationStatus == ParticipantStatus.APPROVED ||
             ride.viewerParticipationStatus == ParticipantStatus.PENDING
         if (active) {
@@ -518,6 +637,11 @@ private fun RideDetailBody(
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
+        } else if (ride.status == RideStatus.IN_PROGRESS) {
+            StatusBanner(
+                message = "This ride is already on the road. Ask the host or a rider for the invite link or QR to join.",
+                isError = false,
+            )
         } else {
             PrimaryCtaButton(
                 text = if (ride.joinMode == JoinMode.REQUEST_REQUIRED) "Request to Join Ride" else "Join Ride Now",
@@ -525,6 +649,37 @@ private fun RideDetailBody(
                 enabled = ride.currentRidersCount < ride.maxRiders,
                 isLoading = state.isMutating,
             )
+        }
+    }
+}
+
+/** Explains what "private" means right where riders look, instead of a tiny tag. */
+@Composable
+private fun PrivateRideNotice(isHost: Boolean) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(22.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Private ride · invite only", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (isHost) {
+                        "Hidden from Explore. Only riders with your QR or code can see and join it."
+                    } else {
+                        "Hidden from Explore. Only people the host shared the QR or code with can see it."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.8f),
+                )
+            }
         }
     }
 }

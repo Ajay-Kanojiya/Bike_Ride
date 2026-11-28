@@ -1,270 +1,115 @@
 package com.bikeride.feature.activeride
 
-import androidx.compose.foundation.background
+import com.bikeride.core.designsystem.SystemBarIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import com.bikeride.core.designsystem.BikeRideTopBar
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.TurnLeft
+import androidx.compose.material.icons.filled.TurnRight
+import androidx.compose.material.icons.filled.Battery1Bar
+import androidx.compose.material.icons.filled.Battery3Bar
+import androidx.compose.material.icons.filled.Battery5Bar
+import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Merge
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.RoundaboutRight
+import androidx.compose.material.icons.filled.SignalCellularAlt
+import androidx.compose.material.icons.filled.SignalCellularOff
 import androidx.compose.material.icons.filled.Straight
-import androidx.compose.material.icons.filled.TurnLeft
-import androidx.compose.material.icons.filled.TurnRight
+import androidx.compose.material.icons.filled.UTurnLeft
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material.icons.filled.CloudOff
+import com.bikeride.core.designsystem.MapLayersButton
+import com.bikeride.core.maps.LocalMapLayer
+import com.bikeride.core.maps.rememberShareTextLauncher
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import com.bikeride.core.designsystem.PrimaryCtaButton
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import com.bikeride.core.common.AppResult
-import com.bikeride.core.common.MviViewModel
-import com.bikeride.core.common.RideMath
-import com.bikeride.core.location.LiveGpsFix
-import com.bikeride.core.location.LocationProvider
+import com.bikeride.core.designsystem.BikeRideTopBar
+import com.bikeride.core.designsystem.PillShape
+import com.bikeride.core.designsystem.RiderAvatar
+import com.bikeride.core.location.KeepScreenOn
+import com.bikeride.core.location.createDeviceTelemetryProvider
+import com.bikeride.core.location.createVoiceGuide
 import com.bikeride.core.location.rememberLocationPermissionRequester
 import com.bikeride.core.maps.InviteQrCode
 import com.bikeride.core.maps.LiveGroupRideMap
 import com.bikeride.core.model.GeoPoint
-import com.bikeride.core.model.NavigationStep
-import com.bikeride.core.model.ParticipantRole
-import com.bikeride.core.model.PlaceLocation
-import com.bikeride.core.model.RideDetail
+import com.bikeride.core.model.NetworkType
 import com.bikeride.core.model.RideStatus
-import com.bikeride.core.model.RiderLiveLocation
-import com.bikeride.core.network.BikeRideApi
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
+import com.bikeride.core.model.RideSummary
+import com.bikeride.core.model.SpeedUnit
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
+import com.bikeride.core.realtime.createPlatformLiveRideChannel
+import com.bikeride.core.realtime.LiveRideChannel
 
-@Immutable
-data class ActiveRideUiState(
-    val detail: RideDetail? = null,
-    val liveRiders: List<RiderLiveLocation> = emptyList(),
-    val myLocation: GeoPoint? = null,
-    val myHeadingDegrees: Float = 0f,
-    val mySpeedKmh: Int = 0,
-    val personalRoutePolyline: String = "",
-    val navigationSteps: List<NavigationStep> = emptyList(),
-    val remainingDistanceMeters: Int? = null,
-    val remainingDurationSec: Int? = null,
-    val focusOverride: GeoPoint? = null,
-    val followMyLocation: Boolean = true,
-    val isSharingLocation: Boolean = true,
-    val showInviteDialog: Boolean = false,
-    val isLoading: Boolean = true,
-    val errorMessage: String? = null,
-)
+// Google Maps navigation banner greens (fixed in light & dark, like Google's own banner).
+private val NavGreen = Color(0xFF137333)
+private val NavGreenDark = Color(0xFF0D652D)
 
-sealed interface ActiveRideIntent {
-    data class StartSession(val rideId: String) : ActiveRideIntent
-    data object ToggleSharing : ActiveRideIntent
-    data object RecenterCamera : ActiveRideIntent
-    data class FocusRider(val point: GeoPoint) : ActiveRideIntent
-    data object OpenInviteDialog : ActiveRideIntent
-    data object DismissInviteDialog : ActiveRideIntent
-    data object HostStartRide : ActiveRideIntent
-    data object HostCompleteRide : ActiveRideIntent
-}
-
-sealed interface ActiveRideEffect
-
-class ActiveRideViewModel(
-    private val api: BikeRideApi,
-    private val locationProvider: LocationProvider,
-) : MviViewModel<ActiveRideUiState, ActiveRideIntent, ActiveRideEffect>(ActiveRideUiState()) {
-
-    private var syncJob: Job? = null
-    private var activeRideId: String? = null
-    private var lastFix: LiveGpsFix? = null
-    private var lastFixEpochMs: Long = 0L
-    private var lastRouteRefreshEpochMs: Long = 0L
-
-    override fun onIntent(intent: ActiveRideIntent) {
-        when (intent) {
-            is ActiveRideIntent.StartSession -> startSession(intent.rideId)
-            ActiveRideIntent.ToggleSharing -> updateState { it.copy(isSharingLocation = !it.isSharingLocation) }
-            ActiveRideIntent.RecenterCamera -> updateState { it.copy(followMyLocation = true, focusOverride = null) }
-            is ActiveRideIntent.FocusRider -> updateState { it.copy(followMyLocation = false, focusOverride = intent.point) }
-            ActiveRideIntent.OpenInviteDialog -> updateState { it.copy(showInviteDialog = true) }
-            ActiveRideIntent.DismissInviteDialog -> updateState { it.copy(showInviteDialog = false) }
-            ActiveRideIntent.HostStartRide -> updateRideStatus(start = true)
-            ActiveRideIntent.HostCompleteRide -> updateRideStatus(start = false)
-        }
-    }
-
-    private fun startSession(rideId: String) {
-        if (activeRideId == rideId && syncJob?.isActive == true) return
-        activeRideId = rideId
-        syncJob?.cancel()
-
-        viewModelScope.launch {
-            updateState { it.copy(isLoading = true, errorMessage = null) }
-            when (val res = api.getRideDetail(rideId)) {
-                is AppResult.Success -> updateState {
-                    it.copy(
-                        detail = res.data,
-                        remainingDistanceMeters = res.data.summary.distanceMeters,
-                        remainingDurationSec = res.data.summary.estimatedDurationSec,
-                        isLoading = false,
-                    )
-                }
-                is AppResult.Error -> {
-                    updateState { it.copy(isLoading = false, errorMessage = res.error.message) }
-                    return@launch
-                }
-            }
-            startLiveLocationLoop(rideId)
-        }
-    }
-
-    private fun startLiveLocationLoop(rideId: String) {
-        syncJob = viewModelScope.launch {
-            while (isActive) {
-                val nowMs = Clock.System.now().toEpochMilliseconds()
-                if (currentState.isSharingLocation) {
-                    val gps = locationProvider.getLiveGpsFix()
-                    if (gps is AppResult.Success) {
-                        val fix = gps.data
-                        val prev = lastFix
-                        val dtSec = ((nowMs - lastFixEpochMs) / 1000.0).coerceAtLeast(1.0)
-                        val computedSpeedMps = fix.speedMps ?: if (prev != null) {
-                            val distM = haversineMeters(prev.lat, prev.lng, fix.lat, fix.lng)
-                            if (distM > 2.0) distM / dtSec else 0.0
-                        } else {
-                            0.0
-                        }
-                        val summary = currentState.detail?.summary
-                        val computedHeading = fix.headingDegrees ?: when {
-                            prev != null && haversineMeters(prev.lat, prev.lng, fix.lat, fix.lng) > 3.0 ->
-                                bearingDeg(prev.lat, prev.lng, fix.lat, fix.lng)
-                            summary != null ->
-                                bearingDeg(fix.lat, fix.lng, summary.destLat, summary.destLng)
-                            else -> 0.0
-                        }
-
-                        lastFix = fix
-                        lastFixEpochMs = nowMs
-
-                        updateState {
-                            it.copy(
-                                myLocation = fix.toGeoPoint(),
-                                myHeadingDegrees = computedHeading.toFloat(),
-                                mySpeedKmh = (computedSpeedMps * 3.6).toInt().coerceAtLeast(0),
-                            )
-                        }
-
-                        api.publishLiveLocation(
-                            rideId = rideId,
-                            lat = fix.lat,
-                            lng = fix.lng,
-                            heading = computedHeading,
-                            speedMps = computedSpeedMps,
-                        )
-
-                        // Refresh personal Google Maps direction route every 20s from rider's live GPS -> Destination
-                        if (summary != null && (nowMs - lastRouteRefreshEpochMs > 20_000L || currentState.personalRoutePolyline.isBlank())) {
-                            lastRouteRefreshEpochMs = nowMs
-                            val personalPreview = api.previewRoute(
-                                start = PlaceLocation("me", "My Location", fix.lat, fix.lng),
-                                destination = PlaceLocation("dest", summary.destAddress, summary.destLat, summary.destLng),
-                                boardingPoints = emptyList(),
-                            )
-                            if (personalPreview is AppResult.Success) {
-                                updateState {
-                                    it.copy(
-                                        personalRoutePolyline = personalPreview.data.encodedPolyline,
-                                        navigationSteps = personalPreview.data.steps,
-                                        remainingDistanceMeters = personalPreview.data.distanceMeters,
-                                        remainingDurationSec = personalPreview.data.googleDurationSec,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                when (val live = api.getLiveLocations(rideId)) {
-                    is AppResult.Success -> updateState { it.copy(liveRiders = live.data, errorMessage = null) }
-                    is AppResult.Error -> updateState { it.copy(errorMessage = live.error.message) }
-                }
-                delay(3000)
-            }
-        }
-    }
-
-    private fun updateRideStatus(start: Boolean) {
-        val rideId = activeRideId ?: return
-        viewModelScope.launch {
-            val res = if (start) api.startRide(rideId) else api.completeRide(rideId)
-            when (res) {
-                is AppResult.Success -> updateState {
-                    it.copy(detail = res.data, followMyLocation = start)
-                }
-                is AppResult.Error -> updateState { it.copy(errorMessage = res.error.message) }
-            }
-        }
-    }
-
-    override fun onCleared() {
-        syncJob?.cancel()
-        super.onCleared()
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActiveRideRoute(
     rideId: String,
@@ -279,58 +124,43 @@ fun ActiveRideRoute(
         viewModel.onIntent(ActiveRideIntent.StartSession(rideId))
     }
 
-    val summary = state.detail?.summary
-    val isNavigating = summary?.status == RideStatus.IN_PROGRESS
+    ActiveRideScreen(state = state, onIntent = viewModel::onIntent, onBack = onBack)
+}
 
-    if (state.showInviteDialog && summary != null) {
-        val qrPayload = "bikeride://join/${summary.inviteCode}"
-        AlertDialog(
-            onDismissRequest = { viewModel.onIntent(ActiveRideIntent.DismissInviteDialog) },
-            title = { Text("Invite Riders via QR / Code") },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    InviteQrCode(
-                        content = qrPayload,
-                        modifier = Modifier.size(210.dp),
-                    )
-                    Text(
-                        text = summary.inviteCode,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Riders who join with this QR or code immediately appear on this live navigation map.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.onIntent(ActiveRideIntent.DismissInviteDialog) }) {
-                    Text("Done")
-                }
-            },
-        )
+@Composable
+fun ActiveRideScreen(
+    state: ActiveRideUiState,
+    onIntent: (ActiveRideIntent) -> Unit,
+    onBack: () -> Unit,
+) {
+    val summary = state.detail?.summary
+    val isNavigating = state.isNavigationActive && summary != null
+    if (isNavigating) {
+        KeepScreenOn()
+        // Full-screen map while navigating (the blue header is hidden): dark status-bar icons.
+        SystemBarIcons(darkIcons = true)
     }
+
+    if (state.showInviteDialog && summary != null) InviteDialog(summary, onIntent)
+    if (state.showRidersSheet) RidersSheet(state, onIntent)
+    if (state.showMySheet) MyRideSheet(state, onIntent)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0),
         topBar = {
             if (!isNavigating) {
                 BikeRideTopBar(
-                    title = summary?.title ?: "Live Group Ride",
-                    subtitle = "${state.liveRiders.size} rider(s) live · ${summary?.status?.name ?: ""}",
+                    title = summary?.title ?: "Live group ride",
+                    subtitle = "${state.riderRows.size} rider(s) live · ${summary?.status?.name?.lowercase()?.replace('_', ' ') ?: ""}",
                     onBack = onBack,
                     actions = {
                         if (summary != null) {
-                            IconButton(onClick = { viewModel.onIntent(ActiveRideIntent.OpenInviteDialog) }) {
-                                Icon(Icons.Default.QrCode2, contentDescription = "Show Invite QR Code")
+                            IconButton(onClick = { onIntent(ActiveRideIntent.OpenInviteDialog) }) {
+                                Icon(Icons.Default.QrCode2, contentDescription = "Show invite QR code")
                             }
                         }
+                        MyAvatarButton(state, onIntent, modifier = Modifier.padding(end = 8.dp))
                     },
                 )
             }
@@ -338,317 +168,602 @@ fun ActiveRideRoute(
     ) { padding ->
         if (state.isLoading || summary == null) {
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                if (state.isLoading) CircularProgressIndicator()
-                else Text(state.errorMessage ?: "Unable to load live ride.")
+                if (state.isLoading) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator()
+                        state.loadingMessage?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                } else {
+                    Text(state.errorMessage ?: "Unable to load live ride.")
+                }
             }
             return@Scaffold
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            // Google Maps Turn-by-Turn Directions top banner when group ride has started
-            if (isNavigating) {
-                val primaryStep = state.navigationSteps.firstOrNull { it.distanceMeters > 0 }
-                    ?: state.navigationSteps.firstOrNull()
-                val nextStep = state.navigationSteps.drop(1).firstOrNull()
-                val stepDistanceText = primaryStep?.let { st ->
-                    if (st.distanceMeters >= 1000) RideMath.formatDistanceKm(st.distanceMeters)
-                    else "${st.distanceMeters} m"
-                } ?: (state.remainingDistanceMeters?.let { RideMath.formatDistanceKm(it) } ?: "--")
-                val maneuverIcon = when {
-                    primaryStep == null -> Icons.Default.Navigation
-                    primaryStep.maneuver.contains("LEFT", ignoreCase = true) -> Icons.Default.TurnLeft
-                    primaryStep.maneuver.contains("RIGHT", ignoreCase = true) -> Icons.Default.TurnRight
-                    primaryStep.maneuver.contains("ROUNDABOUT", ignoreCase = true) -> Icons.Default.RoundaboutRight
-                    primaryStep.maneuver.contains("MERGE", ignoreCase = true) -> Icons.Default.Merge
-                    primaryStep.maneuver.contains("ARRIVE", ignoreCase = true) -> Icons.Default.Flag
-                    else -> Icons.Default.Straight
-                }
+        // Map fills the whole screen; banner, controls and trip details float over it (Google Maps style).
+        Box(modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            LiveGroupRideMap(
+                start = GeoPoint(summary.startLat, summary.startLng),
+                destination = GeoPoint(summary.destLat, summary.destLng),
+                boardingPoints = summary.boardingPoints,
+                encodedPolyline = summary.encodedPolyline,
+                personalRoutePolyline = state.personalRoutePolyline,
+                liveRiders = state.liveRiders,
+                myLocation = state.myLocation,
+                focusOverride = state.focusOverride,
+                myHeadingDegrees = state.myHeadingDegrees,
+                isNavigationMode = isNavigating,
+                followMyLocation = state.followMyLocation,
+                useMph = state.settings.speedUnit == SpeedUnit.MPH,
+                navigationZoom = state.navigationZoom,
+                onUserPan = { onIntent(ActiveRideIntent.UserPannedMap) },
+                modifier = Modifier.fillMaxSize(),
+            )
 
-                Column {
-                    Surface(
-                        color = Color(0xFF0F7A5A),
-                        contentColor = Color.White,
-                        shadowElevation = 6.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
-                            }
-                            Icon(maneuverIcon, contentDescription = null, modifier = Modifier.size(36.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stepDistanceText,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = primaryStep?.instruction ?: "Head toward ${summary.destAddress}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.95f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(onClick = { viewModel.onIntent(ActiveRideIntent.OpenInviteDialog) }) {
-                                Icon(Icons.Default.QrCode2, contentDescription = "Invite QR", tint = Color.White)
-                            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+                    .then(if (isNavigating) Modifier.statusBarsPadding() else Modifier)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isNavigating) NavigationBanner(state, onBack, onIntent)
+                        val routeStatus = when {
+                            state.isRerouting -> "Rerouting…"
+                            state.navigation?.isOffRoute == true -> "Off route"
+                            else -> null
                         }
-                    }
-                    if (nextStep != null) {
-                        Surface(
-                            color = Color(0xFF0B5D44),
-                            contentColor = Color.White,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
+                        if (!state.isLiveConnected) OfflinePill()
+                        state.liveStatusMessage?.takeIf { state.isLiveConnected }?.let { status ->
+                            Surface(shape = PillShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
                                 Text(
-                                    text = "Then: ${nextStep.instruction}",
+                                    status,
                                     style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 )
-                                val remEta = state.remainingDurationSec?.let { RideMath.formatDuration(it) } ?: "--"
-                                val remDist = state.remainingDistanceMeters?.let { RideMath.formatDistanceKm(it) } ?: "--"
+                            }
+                        }
+                        if (isNavigating && routeStatus != null) {
+                            Surface(shape = PillShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
                                 Text(
-                                    text = "$remEta · $remDist",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    routeStatus,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                 )
                             }
                         }
                     }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) {
-                LiveGroupRideMap(
-                    start = GeoPoint(summary.startLat, summary.startLng),
-                    destination = GeoPoint(summary.destLat, summary.destLng),
-                    boardingPoints = summary.boardingPoints,
-                    encodedPolyline = summary.encodedPolyline,
-                    personalRoutePolyline = state.personalRoutePolyline,
-                    liveRiders = state.liveRiders,
-                    myLocation = state.myLocation,
-                    focusOverride = state.focusOverride,
-                    myHeadingDegrees = state.myHeadingDegrees,
-                    isNavigationMode = isNavigating,
-                    followMyLocation = state.followMyLocation,
-                    modifier = Modifier.fillMaxSize(),
-                )
-
-                // Live Speedometer HUD (bottom-left over map, like Google Maps Navigation)
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(14.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xE6181C22),
-                    contentColor = Color.White,
-                    shadowElevation = 6.dp,
-                ) {
+                    // Top-right map controls: group riders + my speed.
                     Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = "${state.mySpeedKmh}",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "km/h",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.8f),
-                        )
-                    }
-                }
-
-                // Re-center Navigation FAB (bottom-right over map)
-                FloatingActionButton(
-                    onClick = { viewModel.onIntent(ActiveRideIntent.RecenterCamera) },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(14.dp),
-                ) {
-                    Icon(Icons.Default.MyLocation, contentDescription = "Re-center navigation")
-                }
-            }
-
-            // Bottom Pack Telemetry Tray (First-letter badge + Speed + Ahead / Behind relative to you)
-            Surface(
-                shadowElevation = 8.dp,
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                color = MaterialTheme.colorScheme.surface,
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 760.dp)
-                            .navigationBarsPadding()
-                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                    val myDistToDest = state.myLocation?.let {
-                        haversineMeters(it.lat, it.lng, summary.destLat, summary.destLng)
-                    }
-
-                    if (state.liveRiders.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(state.liveRiders, key = { it.userId }) { rider ->
-                                val speedKmh = ((rider.speedMps ?: 0.0) * 3.6).toInt().coerceAtLeast(0)
-                                val riderDistToDest = haversineMeters(rider.lat, rider.lng, summary.destLat, summary.destLng)
-                                val positionTag = if (myDistToDest != null) {
-                                    val diffMeters = myDistToDest - riderDistToDest
-                                    when {
-                                        abs(diffMeters) < 120.0 -> "With you"
-                                        diffMeters > 0 -> "${((diffMeters / 100.0).toInt() / 10.0)} km ahead"
-                                        else -> "${((abs(diffMeters) / 100.0).toInt() / 10.0)} km behind"
-                                    }
-                                } else {
-                                    if (rider.role == ParticipantRole.HOST) "Host" else "Live"
-                                }
-
-                                Card(
-                                    modifier = Modifier.clickable {
-                                        viewModel.onIntent(
-                                            ActiveRideIntent.FocusRider(GeoPoint(rider.lat, rider.lng))
-                                        )
-                                    },
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (rider.role == ParticipantRole.HOST) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.secondary
-                                                ),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = rider.fullName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "R",
-                                                color = Color.White,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                        Column {
-                                            Text(
-                                                text = "${rider.fullName} · $speedKmh km/h",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            Text(
-                                                text = positionTag,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
+                        RidersButton(count = state.riderRows.size) { onIntent(ActiveRideIntent.OpenRidersSheet) }
+                        if (summary.inviteCode.isNotBlank()) {
+                            MapRoundButton(Icons.Default.PersonAdd, "Add riders (QR / code)") {
+                                onIntent(ActiveRideIntent.OpenInviteDialog)
                             }
                         }
-                    } else {
-                        Text(
-                            text = "Waiting for GPS pins from joined riders...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        MapLayersButton(
+                            current = LocalMapLayer.current,
+                            onSelect = { onIntent(ActiveRideIntent.SelectMapLayer(it)) },
                         )
+                        SpeedBadge(speed = state.mySpeed, unitLabel = state.settings.speedUnit.label)
                     }
-
-                    state.errorMessage?.let { err ->
-                        Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { viewModel.onIntent(ActiveRideIntent.ToggleSharing) },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f).height(48.dp),
-                        ) {
-                            Text(if (state.isSharingLocation) "Pause GPS" else "Resume GPS")
-                        }
-                        if (summary.isViewerHost) {
-                            if (summary.status == RideStatus.SCHEDULED) {
-                                Button(
-                                    onClick = { viewModel.onIntent(ActiveRideIntent.HostStartRide) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                ) { Text("Start Group Ride") }
-                            } else if (summary.status == RideStatus.IN_PROGRESS) {
-                                Button(
-                                    onClick = { viewModel.onIntent(ActiveRideIntent.HostCompleteRide) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.weight(1f).height(48.dp),
-                                ) { Text("End Ride") }
-                            }
-                        } else {
-                            Button(
-                                onClick = { viewModel.onIntent(ActiveRideIntent.OpenInviteDialog) },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f).height(48.dp),
-                            ) { Text("Invite QR") }
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
                 }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                // Re-center pill (only after the user pans away).
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (!state.followMyLocation) {
+                        Surface(
+                            onClick = { onIntent(ActiveRideIntent.RecenterCamera) },
+                            shape = PillShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 4.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.Navigation,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text("Re-center", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+                BottomPanel(state, summary, isNavigating, onIntent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationBanner(state: ActiveRideUiState, onBack: () -> Unit, onIntent: (ActiveRideIntent) -> Unit) {
+    val nav = state.navigation
+    Column(modifier = Modifier.widthIn(max = 300.dp)) {
+        Surface(
+            color = NavGreen,
+            contentColor = Color.White,
+            shape = RoundedCornerShape(16.dp),
+            shadowElevation = 6.dp,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+                Icon(maneuverIcon(nav?.maneuver), contentDescription = null, modifier = Modifier.size(22.dp))
+                Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 2.dp)) {
+                    Text(text = nav?.distanceText ?: "Locating…", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                    Text(
+                        text = nav?.instruction ?: "Waiting for GPS to start turn-by-turn",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        val thenInstruction = nav?.thenInstruction
+        if (!thenInstruction.isNullOrBlank()) {
+            Surface(
+                color = NavGreenDark,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp),
+                shadowElevation = 4.dp,
+                modifier = Modifier.padding(start = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("Then", style = MaterialTheme.typography.labelSmall)
+                    Icon(maneuverIcon(nav.thenManeuver), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Text(
+                        thenInstruction,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 220.dp),
+                    )
                 }
             }
         }
     }
 }
 
-private fun haversineMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
-    val r = 6371008.8
-    val p1 = lat1 * PI / 180.0
-    val p2 = lat2 * PI / 180.0
-    val dp = (lat2 - lat1) * PI / 180.0
-    val dl = (lng2 - lng1) * PI / 180.0
-    val a = sin(dp / 2) * sin(dp / 2) + cos(p1) * cos(p2) * sin(dl / 2) * sin(dl / 2)
-    return 2 * r * atan2(sqrt(a), sqrt(1 - a))
+@Composable
+private fun BottomPanel(
+    state: ActiveRideUiState,
+    summary: RideSummary,
+    isNavigating: Boolean,
+    onIntent: (ActiveRideIntent) -> Unit,
+) {
+    Surface(
+        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = if (isNavigating) Modifier.widthIn(max = 300.dp) else Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 760.dp)
+                    .padding(start = 14.dp, end = 4.dp, top = if (isNavigating) 2.dp else 8.dp, bottom = if (isNavigating) 2.dp else 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        val nav = state.navigation
+                        if (isNavigating && nav != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(nav.remainingDurationText, style = MaterialTheme.typography.titleMedium, color = NavGreen, maxLines = 1)
+                                Text(
+                                    "${nav.remainingDistanceText} · ${nav.arrivalTimeText}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = when (summary.status) {
+                                    RideStatus.SCHEDULED -> "Ride not started yet"
+                                    RideStatus.IN_PROGRESS -> if (isNavigating) "Finding your route…" else "Ride in progress"
+                                    RideStatus.COMPLETED -> "Ride completed"
+                                    RideStatus.CANCELLED -> "Ride cancelled"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                "To ${summary.destAddress.substringBefore(",")}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (isNavigating) {
+                        IconButton(onClick = { onIntent(ActiveRideIntent.StopNavigation) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Exit navigation", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+
+                state.errorMessage?.let { err ->
+                    Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                }
+
+                val canNavigate = summary.status == RideStatus.SCHEDULED || summary.status == RideStatus.IN_PROGRESS
+                if (!isNavigating && canNavigate) {
+                    PrimaryCtaButton(
+                        text = "Start navigation",
+                        icon = Icons.Default.Navigation,
+                        onClick = { onIntent(ActiveRideIntent.StartNavigation) },
+                    )
+                }
+            }
+        }
+    }
 }
 
-private fun bearingDeg(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
-    val p1 = lat1 * PI / 180.0
-    val p2 = lat2 * PI / 180.0
-    val dl = (lng2 - lng1) * PI / 180.0
-    val y = sin(dl) * cos(p2)
-    val x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
-    return (atan2(y, x) * 180.0 / PI + 360.0) % 360.0
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RidersSheet(state: ActiveRideUiState, onIntent: (ActiveRideIntent) -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = { onIntent(ActiveRideIntent.DismissRidersSheet) },
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Text(
+            "Riders (${state.riderRows.size})",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        if (state.riderRows.isEmpty()) {
+            Text(
+                "Waiting for riders to share their location…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(20.dp),
+            )
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(state.riderRows, key = { it.userId }, contentType = { "rider" }) { rider ->
+                RiderListItem(rider, state.settings.speedUnit) {
+                    onIntent(ActiveRideIntent.FocusRider(rider.location))
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(start = 76.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RiderListItem(rider: RiderRow, unit: SpeedUnit, onClick: () -> Unit) {
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick).alpha(if (rider.isStale) 0.55f else 1f),
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+        leadingContent = {
+            RiderAvatar(
+                name = rider.name,
+                markerIcon = rider.markerIcon,
+                markerColorHex = rider.markerColorHex,
+                size = 44.dp,
+            )
+        },
+        headlineContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(rider.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (rider.isHost) {
+                    Surface(shape = PillShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Text(
+                            "Host",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        },
+        supportingContent = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text("${rider.speed} ${unit.label}", style = MaterialTheme.typography.bodyMedium)
+                rider.networkText?.let { net ->
+                    IconLabel(networkIcon(rider.networkType), net)
+                }
+                rider.batteryPct?.let { pct ->
+                    IconLabel(
+                        batteryIcon(pct),
+                        "$pct%",
+                        tint = if (pct <= 15) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                rider.lastSeenText?.let {
+                    Text(
+                        if (rider.isStale) "Last seen $it" else it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (rider.isStale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        trailingContent = rider.relativeText?.let { rel ->
+            { Text(rel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+        },
+    )
+}
+
+@Composable
+private fun IconLabel(icon: ImageVector, text: String, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = tint)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MyRideSheet(state: ActiveRideUiState, onIntent: (ActiveRideIntent) -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = { onIntent(ActiveRideIntent.DismissMySheet) },
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                RiderAvatar(
+                    name = state.myName.ifBlank { "Me" },
+                    markerIcon = state.myMarkerIcon,
+                    markerColorHex = state.myMarkerColorHex,
+                    size = 52.dp,
+                )
+                Column {
+                    Text(state.myName.ifBlank { "You" }, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "${state.mySpeed} ${state.settings.speedUnit.label}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 4.dp))
+            Text(
+                "While this ride is active your live location, speed, battery and network are shared with riders in this group.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Voice guidance, units and your map icon can be changed in Settings.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InviteDialog(summary: RideSummary, onIntent: (ActiveRideIntent) -> Unit) {
+    val share = rememberShareTextLauncher()
+    val from = summary.startAddress.substringBefore(",")
+    val to = summary.destAddress.substringBefore(",")
+    AlertDialog(
+        onDismissRequest = { onIntent(ActiveRideIntent.DismissInviteDialog) },
+        title = { Text("Add riders") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "$from → $to",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                InviteQrCode(content = "bikeride://join/${summary.inviteCode}", modifier = Modifier.size(210.dp))
+                Text(summary.inviteCode, style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "Scanning joins this trip: same destination, their own turn-by-turn, and everyone on one live map.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    share(
+                        "Ride with me on BikeRide 🏍 $from → $to (live now)\n\n" +
+                            "Open: bikeride://join/${summary.inviteCode}\nOr enter code ${summary.inviteCode} in the app",
+                    )
+                },
+                shape = PillShape,
+            ) { Text("Share link") }
+        },
+        dismissButton = {
+            TextButton(onClick = { onIntent(ActiveRideIntent.DismissInviteDialog) }) { Text("Done") }
+        },
+    )
+}
+
+/** Google Maps–style current speed: plain number + unit in a white circle (no analog dial). */
+@Composable
+private fun SpeedBadge(speed: Int, unitLabel: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 3.dp,
+        modifier = Modifier.size(52.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("$speed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(
+                unitLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Same footprint as [RidersButton], for secondary floating map actions. */
+@Composable
+private fun MapRoundButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 3.dp,
+        modifier = Modifier.size(44.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = description, tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun MyAvatarButton(state: ActiveRideUiState, onIntent: (ActiveRideIntent) -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = { onIntent(ActiveRideIntent.OpenMySheet) },
+        shape = CircleShape,
+        shadowElevation = 3.dp,
+        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier,
+    ) {
+        RiderAvatar(
+            name = state.myName.ifBlank { "Me" },
+            markerIcon = state.myMarkerIcon,
+            markerColorHex = state.myMarkerColorHex,
+            size = 40.dp,
+        )
+    }
+}
+
+/** Round group button (same footprint as the avatar) with a rider-count badge. */
+@Composable
+private fun RidersButton(count: Int, onClick: () -> Unit) {
+    BadgedBox(badge = { if (count > 0) Badge { Text("$count") } }) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 3.dp,
+            modifier = Modifier.size(44.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Default.Groups,
+                    contentDescription = "Riders ($count)",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+private fun maneuverIcon(maneuver: String?): ImageVector {
+    val m = maneuver?.uppercase().orEmpty()
+    return when {
+        m.isEmpty() -> Icons.Default.Navigation
+        "UTURN" in m || "U_TURN" in m -> Icons.Default.UTurnLeft
+        "ROUNDABOUT" in m -> Icons.Default.RoundaboutRight
+        "LEFT" in m -> Icons.Default.TurnLeft
+        "RIGHT" in m -> Icons.Default.TurnRight
+        "MERGE" in m -> Icons.Default.Merge
+        "ARRIVE" in m || "DESTINATION" in m -> Icons.Default.Flag
+        else -> Icons.Default.Straight
+    }
+}
+
+private fun networkIcon(type: NetworkType?): ImageVector = when (type) {
+    NetworkType.WIFI -> Icons.Default.Wifi
+    NetworkType.OFFLINE -> Icons.Default.SignalCellularOff
+    else -> Icons.Default.SignalCellularAlt
+}
+
+private fun batteryIcon(pct: Int): ImageVector = when {
+    pct > 80 -> Icons.Default.BatteryFull
+    pct > 55 -> Icons.Default.Battery5Bar
+    pct > 30 -> Icons.Default.Battery3Bar
+    pct > 15 -> Icons.Default.Battery1Bar
+    else -> Icons.Default.BatteryAlert
 }
 
 val activeRideModule = module {
-    viewModel { ActiveRideViewModel(get(), get()) }
+    single<LiveRideChannel> { createPlatformLiveRideChannel() }
+    viewModel { ActiveRideViewModel(get(), get(), get(), createDeviceTelemetryProvider(), createVoiceGuide(), get()) }
+}
+
+/** Shown while there is no signal: navigation keeps working from GPS; sharing resumes automatically. */
+@Composable
+private fun OfflinePill() {
+    Surface(shape = PillShape, color = MaterialTheme.colorScheme.errorContainer, shadowElevation = 3.dp) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                Icons.Default.CloudOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                "No signal · navigation continues, group sees your last spot",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 2,
+            )
+        }
+    }
 }

@@ -31,6 +31,12 @@ data class PlacePrediction(
 )
 
 @Serializable
+enum class RideVisibility(val label: String, val description: String) {
+    PUBLIC("Public", "Anyone nearby can find and join"),
+    PRIVATE("Private", "Hidden from Explore · join only with your invite QR or code"),
+}
+
+@Serializable
 enum class JoinMode(val label: String) {
     INSTANT("Open Join"),
     REQUEST_REQUIRED("Request to Join"),
@@ -42,6 +48,10 @@ enum class RideStatus {
     IN_PROGRESS, // Prepared for MVP Part 2 (Active Ride)
     COMPLETED,
     CANCELLED,
+    ;
+
+    /** Hosts can delete (cancel for everyone) any ride that hasn't finished yet. */
+    fun isDeletable(): Boolean = this == SCHEDULED || this == IN_PROGRESS
 }
 
 @Serializable
@@ -56,7 +66,17 @@ enum class ParticipantStatus {
     PENDING,
     DECLINED,
     CANCELLED,
+    INVITED,
 }
+
+/** Public info about a rider the host can invite (no phone/email). */
+@Serializable
+data class RiderContact(
+    val id: String,
+    val fullName: String,
+    val markerIcon: MarkerIcon = MarkerIcon.MOTORBIKE,
+    val markerColorHex: String = MarkerIcon.DEFAULT_COLOR_HEX,
+)
 
 @Serializable
 enum class RideScopeFilter(val label: String) {
@@ -160,6 +180,7 @@ data class RideSummary(
     val genderPreference: GenderPreference,
     val joinMode: JoinMode,
     val status: RideStatus,
+    val visibility: RideVisibility = RideVisibility.PUBLIC,
     val boardingPoints: List<BoardingPoint> = emptyList(),
     val viewerParticipationStatus: ParticipantStatus? = null,
     val isViewerHost: Boolean = false,
@@ -182,4 +203,63 @@ data class RiderLiveLocation(
     val heading: Double? = null,
     val speedMps: Double? = null,
     val updatedAtIso: String = "",
+    val batteryPct: Int? = null,
+    val networkType: NetworkType? = null,
+    val signalLevel: Int? = null,
+    val markerIcon: MarkerIcon = MarkerIcon.MOTORBIKE,
+    val markerColorHex: String = MarkerIcon.DEFAULT_COLOR_HEX,
+    val isOnline: Boolean = true,
+)
+
+/** Live-map marker style each rider picks in Settings; shown to the whole group. */
+@Serializable
+enum class MarkerIcon(val label: String, val glyph: String) {
+    MOTORBIKE("Motorbike", "\uD83C\uDFCD"),
+    SCOOTER("Scooter", "\uD83D\uDEF5"),
+    SPORTS_BIKE("Sports bike", "\uD83C\uDFC1"),
+    HELMET("Helmet", "\uD83E\uDE96"),
+    INITIALS("Initials", ""),
+    ;
+
+    companion object {
+        const val DEFAULT_COLOR_HEX = "#1A73E8"
+
+        /** Google-style marker palette offered in Settings. */
+        val COLOR_PALETTE_HEX = listOf(
+            "#1A73E8", "#188038", "#EA4335", "#F9AB00", "#9334E6", "#00897B", "#E8710A", "#D01884",
+        )
+    }
+}
+
+/** Optional device status shared with the group while riding (rider can disable it). */
+data class DeviceTelemetrySnapshot(
+    val batteryPct: Int?,
+    val networkType: NetworkType?,
+    val signalLevel: Int?,
+)
+
+@Serializable
+enum class NetworkType(val label: String) {
+    WIFI("Wi-Fi"),
+    CELLULAR_5G("5G"),
+    CELLULAR_4G("4G"),
+    CELLULAR_3G("3G"),
+    CELLULAR_2G("2G"),
+    CELLULAR("Mobile"),
+    OFFLINE("Offline"),
+    UNKNOWN("Unknown"),
+}
+
+/**
+ * Where a ride's live data lives in Firebase Realtime Database (issued by the backend).
+ * Keys are readable: rideKey = "<title-slug>--<rideId>", riderKey = "<name-slug>--<uid>".
+ */
+@Serializable
+data class LiveSession(
+    val databaseUrl: String,
+    val rideKey: String,
+    val membersPath: String,
+    val ridersPath: String,
+    val myUid: String,
+    val myRiderKey: String,
 )

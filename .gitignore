@@ -7,11 +7,53 @@ local.properties
 .idea/
 .kotlin/
 
-# Android & iOS secrets
+# ---------------------------------------------------------------------------
+# Secrets: never commit (see deploy/README.md "Security checklist")
+# ---------------------------------------------------------------------------
+# Environment files with keys/passwords (templates stay tracked)
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+!.env.example
+# Firebase / Google
 google-services.json
 GoogleService-Info.plist
+firebase-admin*.json
+*firebase-adminsdk*.json
+*service-account*.json
+*service_account*.json
+*-credentials.json
+credentials.json
+client_secret*.json
+# Deployment secrets folder (Firebase Admin key on the server)
+deploy/secrets/
+**/secrets/
+# Signing keys & certificates
 *.keystore
 *.jks
+keystore.properties
+signing.properties
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+# Local data: databases, dumps & backups (contain users' personal data)
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+backups/
+# Built apps (contain the public Android Maps key; distribute via the Play Store, not git)
+*.apk
+*.aab
+
+# Android & iOS
 iosApp/Pods/
 iosApp/iosApp.xcodeproj/xcuserdata/
 iosApp/iosApp.xcodeproj/project.xcworkspace/xcuserdata/
@@ -26,8 +68,6 @@ backend/__pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
-backend/.env
-firebase-service-account.json
 
 # OS
 .DS_Store

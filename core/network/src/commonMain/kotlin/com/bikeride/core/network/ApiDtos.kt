@@ -1,5 +1,6 @@
 package com.bikeride.core.network
 
+import com.bikeride.core.common.IsoTime
 import com.bikeride.core.model.BoardingPoint
 import com.bikeride.core.model.Gender
 import com.bikeride.core.model.GenderBreakdown
@@ -7,6 +8,7 @@ import com.bikeride.core.model.GenderPreference
 import com.bikeride.core.model.JoinMode
 import com.bikeride.core.model.KycAccessStatus
 import com.bikeride.core.model.KycStatus
+import com.bikeride.core.model.MarkerIcon
 import com.bikeride.core.model.NavigationStep
 import com.bikeride.core.model.ParticipantRole
 import com.bikeride.core.model.ParticipantStatus
@@ -15,13 +17,14 @@ import com.bikeride.core.model.PlacePrediction
 import com.bikeride.core.model.RideDetail
 import com.bikeride.core.model.RideNotification
 import com.bikeride.core.model.RideParticipant
-import com.bikeride.core.model.RiderLiveLocation
+import com.bikeride.core.model.RiderContact
+import com.bikeride.core.model.LiveSession
 import com.bikeride.core.model.RideStatus
 import com.bikeride.core.model.RideSummary
+import com.bikeride.core.model.RideVisibility
 import com.bikeride.core.model.RoutePreview
 import com.bikeride.core.model.UserBike
 import com.bikeride.core.model.UserProfile
-import kotlinx.datetime.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -51,6 +54,8 @@ data class UserProfileDto(
     @SerialName("kyc_required") val kycRequired: Boolean,
     @SerialName("is_profile_complete") val isProfileComplete: Boolean,
     val bikes: List<BikeDto> = emptyList(),
+    @SerialName("marker_icon") val markerIcon: MarkerIcon = MarkerIcon.MOTORBIKE,
+    @SerialName("marker_color") val markerColor: String = MarkerIcon.DEFAULT_COLOR_HEX,
 ) {
     fun toDomain() = UserProfile(
         id = id,
@@ -64,6 +69,8 @@ data class UserProfileDto(
         kycRequired = kycRequired,
         isProfileComplete = isProfileComplete,
         bikes = bikes.map { it.toDomain() },
+        markerIcon = markerIcon,
+        markerColorHex = markerColor,
     )
 }
 
@@ -228,6 +235,7 @@ data class RideSummaryDto(
     @SerialName("host_id") val hostId: String,
     @SerialName("host_name") val hostName: String,
     @SerialName("invite_code") val inviteCode: String = "",
+    val visibility: RideVisibility = RideVisibility.PUBLIC,
     val title: String,
     @SerialName("start_address") val startAddress: String,
     @SerialName("start_lat") val startLat: Double,
@@ -276,7 +284,7 @@ data class RideSummaryDto(
         estimatedDurationSec = estimatedDurationSec,
         isCustomDuration = isCustomDuration,
         scheduledAtIso = scheduledAt,
-        expiresAtEpochMillis = runCatching { Instant.parse(expiresAt).toEpochMilliseconds() }.getOrDefault(0L),
+        expiresAtEpochMillis = IsoTime.parseInstantOrNull(expiresAt)?.toEpochMilliseconds() ?: 0L,
         maxRiders = maxRiders,
         currentRidersCount = currentRidersCount,
         genderBreakdown = genderBreakdown.toDomain(),
@@ -287,6 +295,7 @@ data class RideSummaryDto(
         viewerParticipationStatus = viewerParticipationStatus,
         isViewerHost = isViewerHost,
         isFavorited = isFavorited,
+        visibility = visibility,
     )
 
     fun toDetailDomain(): RideDetail = RideDetail(
@@ -294,6 +303,16 @@ data class RideSummaryDto(
         participants = participants.map { it.toDomain() },
     )
 }
+
+@Serializable
+data class PasswordResetRequestDto(val email: String)
+
+/** "Ride now": private ride that starts immediately; others join with its QR/code. */
+@Serializable
+data class RideNowRequestDto(
+    val start: PlaceInputDto,
+    val destination: PlaceInputDto,
+)
 
 @Serializable
 data class CreateRideRequestDto(
@@ -305,8 +324,23 @@ data class CreateRideRequestDto(
     @SerialName("max_riders") val maxRiders: Int,
     @SerialName("gender_preference") val genderPreference: GenderPreference,
     @SerialName("join_mode") val joinMode: JoinMode,
+    val visibility: RideVisibility = RideVisibility.PUBLIC,
+    @SerialName("invite_user_ids") val inviteUserIds: List<String> = emptyList(),
     @SerialName("custom_estimated_duration_sec") val customEstimatedDurationSec: Int? = null,
 )
+
+@Serializable
+data class InviteRidersDto(@SerialName("user_ids") val userIds: List<String>)
+
+@Serializable
+data class RiderContactDto(
+    val id: String,
+    @SerialName("full_name") val fullName: String,
+    @SerialName("marker_icon") val markerIcon: MarkerIcon = MarkerIcon.MOTORBIKE,
+    @SerialName("marker_color") val markerColor: String = MarkerIcon.DEFAULT_COLOR_HEX,
+) {
+    fun toDomain() = RiderContact(id = id, fullName = fullName, markerIcon = markerIcon, markerColorHex = markerColor)
+}
 
 @Serializable
 data class JoinRideRequestDto(
@@ -320,25 +354,28 @@ data class JoinByInviteRequestDto(
 )
 
 @Serializable
-data class LiveLocationUpdateDto(
-    val lat: Double,
-    val lng: Double,
-    val heading: Double? = null,
-    @SerialName("speed_mps") val speedMps: Double? = null,
+data class MapPreferencesDto(
+    @SerialName("marker_icon") val markerIcon: MarkerIcon,
+    @SerialName("marker_color") val markerColor: String,
 )
 
 @Serializable
-data class RiderLiveLocationDto(
-    @SerialName("user_id") val userId: String,
-    @SerialName("full_name") val fullName: String,
-    val role: ParticipantRole,
-    val lat: Double,
-    val lng: Double,
-    val heading: Double? = null,
-    @SerialName("speed_mps") val speedMps: Double? = null,
-    @SerialName("updated_at") val updatedAt: String = "",
+data class LiveSessionDto(
+    @SerialName("database_url") val databaseUrl: String,
+    @SerialName("ride_key") val rideKey: String,
+    @SerialName("members_path") val membersPath: String,
+    @SerialName("riders_path") val ridersPath: String,
+    @SerialName("my_uid") val myUid: String,
+    @SerialName("my_rider_key") val myRiderKey: String,
 ) {
-    fun toDomain() = RiderLiveLocation(userId, fullName, role, lat, lng, heading, speedMps, updatedAt)
+    fun toDomain() = LiveSession(
+        databaseUrl = databaseUrl,
+        rideKey = rideKey,
+        membersPath = membersPath,
+        ridersPath = ridersPath,
+        myUid = myUid,
+        myRiderKey = myRiderKey,
+    )
 }
 
 @Serializable

@@ -51,6 +51,9 @@ actual fun LiveGroupRideMap(
     isNavigationMode: Boolean,
     followMyLocation: Boolean,
     modifier: Modifier,
+    useMph: Boolean,
+    navigationZoom: Double?,
+    onUserPan: () -> Unit,
 ) {
     val bridge = IosGoogleMapRegistry.liveGroupMapBridge
 
@@ -105,6 +108,7 @@ actual fun LiveGroupRideMap(
         )
     } else {
         // Free built-in Apple MapKit fallback with 3D navigation camera & live rider pins
+        val layer = LocalMapLayer.current
         UIKitView(
             modifier = modifier,
             factory = {
@@ -114,6 +118,7 @@ actual fun LiveGroupRideMap(
                 }
             },
             update = { mapView ->
+                mapView.applyMapLayer(layer)
                 mapView.showsTraffic = isNavigationMode
                 mapView.removeAnnotations(mapView.annotations)
 

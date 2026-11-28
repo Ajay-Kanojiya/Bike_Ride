@@ -1,5 +1,6 @@
 package com.bikeride.core.designsystem
 
+import com.bikeride.core.model.RideStatus
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,12 +38,24 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.MoreVert
+import com.bikeride.core.model.RideVisibility
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.runtime.remember
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.bikeride.core.common.IsoTime
 import com.bikeride.core.common.RideMath
 import com.bikeride.core.model.JoinMode
 import com.bikeride.core.model.ParticipantStatus
@@ -321,6 +334,184 @@ fun MetricPill(
                 style = MaterialTheme.typography.labelMedium,
                 color = contentColor,
             )
+        }
+    }
+}
+
+/**
+ * Compact list row for ride feeds: small route thumbnail + title, "From → To", start time,
+ * duration and free spots. [thumbnail] is a slot so the design system stays map-agnostic.
+ */
+@Composable
+fun CompactRideCard(
+    ride: RideSummary,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Shown only for rides the viewer hosts and can still delete (not started). */
+    onDelete: (() -> Unit)? = null,
+    thumbnail: @Composable (Modifier) -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val spotsLeft = (ride.maxRiders - ride.currentRidersCount).coerceAtLeast(0)
+    val startTime = remember(ride.scheduledAtIso) { IsoTime.formatLocalClockTime(ride.scheduledAtIso) }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                thumbnail(Modifier.matchParentSize())
+                // Tap layer above the native map view so the whole card stays one tap target.
+                Box(modifier = Modifier.matchParentSize().clickable(onClick = onClick))
+                if (ride.visibility == RideVisibility.PRIVATE) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.85f),
+                        modifier = Modifier.align(Alignment.TopStart).padding(4.dp).size(22.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = "Private ride",
+                                tint = MaterialTheme.colorScheme.inverseOnSurface,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (ride.visibility == RideVisibility.PRIVATE) {
+                        Icon(
+                            Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    Text(
+                        text = ride.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = "${ride.startAddress.substringBefore(",")} → ${ride.destAddress.substringBefore(",")}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = listOfNotNull(startTime, RideMath.formatDuration(ride.estimatedDurationSec)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (spotsLeft == 0) "Full" else "$spotsLeft of ${ride.maxRiders} spots left",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (spotsLeft == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        // Badges keep their size; the spots text gives way first on narrow screens.
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (ride.status == RideStatus.IN_PROGRESS) LiveBadge()
+                    if (ride.isViewerHost) {
+                        Surface(shape = PillShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                            Text(
+                                "Host",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+            if (onDelete != null) {
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Ride options", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Delete ride", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
+                            },
+                        )
+                    }
+                }
+            } else {
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (ride.isFavorited) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = if (ride.isFavorited) "Remove from saved" else "Save ride",
+                        tint = if (ride.isFavorited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Small "Private" lock label for invite-only rides. */
+@Composable
+fun PrivateBadge(modifier: Modifier = Modifier) {
+    Surface(shape = PillShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "Private",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/** Red "● Live" pill for rides already on the road. */
+@Composable
+fun LiveBadge(modifier: Modifier = Modifier) {
+    Surface(shape = PillShape, color = MaterialTheme.colorScheme.error, modifier = modifier) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onError))
+            Text("Live", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onError, maxLines = 1, softWrap = false)
         }
     }
 }

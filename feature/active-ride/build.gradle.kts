@@ -11,6 +11,8 @@ kotlin {
             implementation(projects.core.location)
             implementation(projects.core.maps)
             implementation(projects.core.designsystem)
+            implementation(projects.core.datastore)
+            implementation(projects.core.realtime)
         }
     }
 }

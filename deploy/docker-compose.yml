@@ -1,0 +1,58 @@
+# BikeRide production stack for a single EC2 instance.
+#   Internet ──443/80──▶ caddy (auto HTTPS) ──▶ api:8000 ──▶ db:5432 (PostGIS)
+# Only Caddy is published; the API and database are reachable only inside this Docker network.
+name: bikeride
+
+services:
+  db:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bikeride}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-bikeride}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bikeride} -d ${POSTGRES_DB:-bikeride}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: ../backend
+    image: bikeride-api:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      APP_ENV: production
+      DEV_AUTH_BYPASS: "false"
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-bikeride}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-bikeride}
+      FIREBASE_CREDENTIALS_PATH: /run/secrets/firebase-admin.json
+    volumes:
+      - ./secrets/firebase-admin.json:/run/secrets/firebase-admin.json:ro
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?Set API_DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

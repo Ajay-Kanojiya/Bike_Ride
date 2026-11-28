@@ -54,6 +54,21 @@ expect fun RideRouteMapView(
 )
 
 /**
+ * Static, non-interactive route thumbnail for list cards. Fits the whole route in view;
+ * the caller handles taps (e.g. opening ride detail). [compact] draws small start/destination
+ * pins only, for tiny thumbnails.
+ */
+@Composable
+expect fun RideRoutePreviewMap(
+    start: GeoPoint,
+    destination: GeoPoint,
+    boardingPoints: List<BoardingPoint>,
+    encodedPolyline: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+)
+
+/**
  * Interactive map picker for Host Ride allowing riders to tap directly on the map
  * to place Start, Destination, and Mid-Route Boarding Points.
  */
@@ -66,6 +81,10 @@ expect fun InteractiveRoutePickerMap(
     encodedPolyline: String,
     onMapTap: (GeoPoint) -> Unit,
     modifier: Modifier = Modifier,
+    /** When set, the camera moves here (closer zoom) — e.g. a "my location" button. */
+    cameraFocus: GeoPoint? = null,
+    /** Bump to re-focus [cameraFocus] even if the point hasn't changed. */
+    cameraFocusToken: Int = 0,
 )
 
 /**
@@ -98,6 +117,10 @@ expect fun LiveGroupRideMap(
     isNavigationMode: Boolean = false,
     followMyLocation: Boolean = true,
     modifier: Modifier = Modifier,
+    useMph: Boolean = false,
+    navigationZoom: Double? = null,
+    /** Called when the user drags the map, so callers can stop auto-follow and offer "Re-center". */
+    onUserPan: () -> Unit = {},
 )
 
 /**

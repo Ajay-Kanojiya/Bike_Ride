@@ -15,5 +15,6 @@ class BikeRideApplication : Application() {
         AndroidLocationContextHolder.appContext = applicationContext
         AndroidMapsContextHolder.appContext = applicationContext
         runCatching { FirebaseApp.initializeApp(this) }
+        initKoin(apiBaseUrl = BuildConfig.API_BASE_URL)
     }
 }
